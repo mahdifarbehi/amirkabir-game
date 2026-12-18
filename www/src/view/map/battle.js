@@ -27,30 +27,33 @@ export function createBattle(C) {
     try {
       const t = C.TOWN[b && b.at]; if (!t) return;
       if (S) drop();
-      const wz = wallR(t, PI / 2), kind = b.kind || 'field', hW = t.walls ? 0.5 + 0.17 * t.walls : 0.28;
+      const kind = b.kind || 'field', hW = t.walls ? 0.5 + 0.17 * t.walls : 0.28;
       const theirSide = (b.theirs && b.theirs.side) || 'rebel';
-      let o, e;
-      if (kind === 'assault') { o = side(OURS, 'gov', b.ours || {}, [0, wz + 3.8], [0, -1], [1, 0]); e = side(THEIRS, theirSide, b.theirs || {}, [0, wz], [0, 1], [1, 0], true); e.wallY = hW; }
-      else if (kind === 'sortie') { o = side(OURS, 'gov', b.ours || {}, [0, wz + 7.4], [0, -1], [1, 0]); e = side(THEIRS, theirSide, b.theirs || {}, [0, wz + 2.0], [0, 1], [1, 0]); }
-      else if (kind === 'defence') { o = side(OURS, 'gov', b.ours || {}, [0, wz + 2.0], [0, 1], [1, 0]); e = side(THEIRS, theirSide, b.theirs || {}, [0, wz + 7.4], [0, -1], [1, 0]); }
-      else {
-        // open ground on the side of the town that looks towards the enemy's home, clear of gates, fields and the camp
-        const home = C.TOWN[theirSide === 'khan' ? 'quchan' : 'mashhad'] || t, far = home === t ? C.TOWN.tehran : home;
-        const dx = far.x - t.x, dz = far.z - t.z, cr = Math.cos(t.rot), sr = Math.sin(t.rot);
-        let want = atan2(dx * sr + dz * cr, dx * cr - dz * sr); if (home === t) want += PI;
-        const off = (a, q) => Math.abs(atan2(sin(a - q), Math.cos(a - q)));
-        let best = PI / 2, bs = 1e9;
-        for (let i = 0; i < 24; i++) {
-          const a = (i / 24) * PI * 2; let sc = off(a, want);
-          for (const g of t.gates) if (off(a, g.a) < 0.42) sc += 3;
-          for (const f of t.fields) if (off(a, f) < 0.85) sc += 3;
-          if (sc < bs) { bs = sc; best = a; }
-        }
-        const r = wallR(t, best) + 9.2, ox = Math.cos(best), oz = sin(best), cx = ox * r, cz = oz * r; let tx = -oz, tz = ox;
-        toWorld(t, cx - tx, cz - tz, _w); const xa = _w.x; toWorld(t, cx + tx, cz + tz, _w); if (xa > _w.x) { tx = -tx; tz = -tz; }     // ours on the Tehran side
-        o = side(OURS, 'gov', b.ours || {}, [cx - tx * 3.3, cz - tz * 3.3], [tx, tz], [ox, oz]); e = side(THEIRS, theirSide, b.theirs || {}, [cx + tx * 3.3, cz + tz * 3.3], [-tx, -tz], [ox, oz]);
+      // open ground clear of gates, fields and the siege gun line, on the side that looks towards the enemy's home
+      const home = C.TOWN[theirSide === 'khan' ? 'quchan' : 'mashhad'] || t, far = home === t ? C.TOWN.tehran : home;
+      const dx = far.x - t.x, dz = far.z - t.z, cr = Math.cos(t.rot), sr = Math.sin(t.rot);
+      let want = atan2(dx * sr + dz * cr, dx * cr - dz * sr); if (home === t) want += PI;
+      const off = (a, q) => Math.abs(atan2(sin(a - q), Math.cos(a - q))), wallKind = kind === 'assault';
+      let best = 0, bs = 1e9;
+      for (let i = 0; i < 24; i += wallKind ? 3 : 1) {               // a line on the wall needs a straight stretch: axes and corners only
+        const a = (i / 24) * PI * 2; let sc = off(a, want);
+        for (const g of t.gates) if (off(a, g.a) < 0.42) sc += 3;
+        for (const f of t.fields) if (off(a, f) < 0.85) sc += 3;
+        if (off(a, PI / 2) < 0.5) sc += 2;
+        if (sc < bs) { bs = sc; best = a; }
       }
-      S = { at: b.at, t, kind, o, e, gap: hypot(o.home[0] - e.home[0], o.home[1] - e.home[1]), anim: null, end: null };
+      const wr = wallR(t, best), ox = Math.cos(best), oz = sin(best); let tx = -oz, tz = ox;
+      const P2 = (r, k) => [ox * r + tx * k, oz * r + tz * k];
+      let o, e;
+      if (kind === 'assault') { o = side(OURS, 'gov', b.ours || {}, P2(wr + 4.7, 0), [-ox, -oz], [tx, tz]); e = side(THEIRS, theirSide, b.theirs || {}, P2(wr, 0), [ox, oz], [tx, tz], true); e.wallY = hW; }
+      else if (kind === 'sortie') { o = side(OURS, 'gov', b.ours || {}, P2(wr + 9.6, 0), [-ox, -oz], [tx, tz]); e = side(THEIRS, theirSide, b.theirs || {}, P2(wr + 4.6, 0), [ox, oz], [tx, tz]); }
+      else if (kind === 'defence') { o = side(OURS, 'gov', b.ours || {}, P2(wr + 2.4, 0), [ox, oz], [tx, tz]); e = side(THEIRS, theirSide, b.theirs || {}, P2(wr + 7.6, 0), [-ox, -oz], [tx, tz]); }
+      else {
+        const c0 = P2(wr + 9.2, 0);
+        toWorld(t, c0[0] - tx, c0[1] - tz, _w); const xa = _w.x; toWorld(t, c0[0] + tx, c0[1] + tz, _w); if (xa > _w.x) { tx = -tx; tz = -tz; }     // ours on the Tehran side
+        o = side(OURS, 'gov', b.ours || {}, [c0[0] - tx * 3.3, c0[1] - tz * 3.3], [tx, tz], [ox, oz]); e = side(THEIRS, theirSide, b.theirs || {}, [c0[0] + tx * 3.3, c0[1] + tz * 3.3], [-tx, -tz], [ox, oz]);
+      }
+      S = { at: b.at, t, kind, o, e, out: [ox, oz], gap: hypot(o.home[0] - e.home[0], o.home[1] - e.home[1]), anim: null, end: null };
       C.stakes[0].visible = C.stakes[1].visible = false;
       inject(); C.syncArmies(); placeAll(0); frame();
       C.markLabels();
@@ -59,7 +62,8 @@ export function createBattle(C) {
   function frame() {                                  // camera on the two forces, in the part of the screen the sheet leaves free
     if (!S) return;
     const field = S.kind === 'field';
-    toWorld(S.t, (S.o.home[0] + S.e.home[0]) / 2, (S.o.home[1] + S.e.home[1]) / 2 - (field ? 0.5 : 1.2), _w);
+    const k = field ? 0.5 : 1.2;                       // lean towards the town so the wall stays in the picture
+    toWorld(S.t, (S.o.home[0] + S.e.home[0]) / 2 - S.out[0] * k, (S.o.home[1] + S.e.home[1]) / 2 - S.out[1] * k, _w);
     C.flyTo(_w.x, _w.z, C.fit(field ? 16 : 13, field ? 9 : 12));
   }
   // Put the two staged forces into the drawn model and hide the real armies standing at that town.

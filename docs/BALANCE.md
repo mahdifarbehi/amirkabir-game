@@ -36,6 +36,24 @@ it stands in `www/src/sim/`, 19:05-19:21 UTC: `node tests/sim.test.mjs` (26 pass
   («... بیرون از خط آذوقه است؛ نخست انباری در ... بسازید»), so the warning comes a month or more before it bites.
   Every improved road adds 15 a month to the bazaar at each end we hold that has one (`roadInfo().trade`, `tradeFa`).
 
+## Round 3b: the opening (19:23-19:33 UTC; supersedes round-3 numbers above where they differ)
+- Start: gold 1,500 on «متعادل» (1,900 «آرام», 700 «دشوار» unchanged), grain 1,100, Tehran granary level 2 (stores
+  carry the starting army through the first winter: about 270 left in the walk, no «نخست: غله» in months 1-3).
+  The deficit at the start stays −43 a month.
+- The budget reform saves 200 (150 on «دشوار»); the treasury step needs +250 counting bazaars under way, so it is the
+  reform and a bazaar (+297). A level-2 bazaar builds in one month.
+- The chain on «متعادل» and «آرام» is treasury → army (5,000 men, mixed) → winter stores → Shahrud → Khorasan;
+  «دشوار» keeps round 3's order (stores before the army), goals (4,000 men, +200) and meanwhile list.
+- «در این میان» keeps a smaller reserve (60 plus twice any deficit), so 2-4 affordable suggestions show in every one
+  of months 1-6; granaries are no longer offered as filler on «متعادل»/«آرام» (they come from the army step's grain
+  check, the grain step, wasted grain or a depot).
+- Insiders cost 700 (was 400), a gold sink and a real gold-v-months choice.
+- Walk, seed 7, «متعادل», actions taken per month 1-8: 4, 2, 1, 1, 1, 2, 1, 1 (gold at start of month 1,500, 507,
+  373, 389, 385, 361, 357, 303); every month offers 4 affordable suggestions in months 1-6, 2 in months 7-8.
+- Follower (f) wins «متعادل» in 18 months (asked: 20-26): a little short. Gold for f in month 18: 598 (round 3: 364);
+  seed 7 has 809 in month 12. The careless bot d: 95% on «متعادل», 25 months, gold 557 in month 18.
+- «دشوار» moved anyway through the shared changes (stores, build time, reserve): f 90%, g 100%, d 65%.
+
 ## Bot table (20 seeds)
 Columns: win% / median months to victory / range among wins / median lowest trust / median battles lost/won /
 bt f/w = median playable battles fought/won / hun/pay = campaigns (of 20) with hunger / missed pay / prosp = median
@@ -43,27 +61,27 @@ prosperity at victory / maxIdle / actions a month / median gold in month 18 / ho
 
 ```
 bot diff    win%  med.mo range   lowTr lost/won bt f/w  hun/pay prosp maxIdle acts/mo gold@18 how Mashhad fell / losses
-a   easy    100   25     25-26   64    0/0      1/0     20/0    29    1       2.1     49      inside 19, surrender 1
-a   normal  100   32     32-32   43    1/0      0/0     20/0    29    6       1.3     141     inside 20
-a   hard    0     -      ---     24    0/0      0/0     20/0    -     9       0.3     95       | lost: timeout 20
-b   easy    100   17     17-18   69    1/1      2/1     0/0     21    1       2.4     1243    surrender 20
-b   normal  0     -      ---     27    4/0      4/0     0/0     -     4       0.5     34       | lost: timeout 20
+a   easy    100   20     20-20   66    0/1      1/1     20/0    38    0       3.0     645     terms 20
+a   normal  100   22     21-22   62    0/2      2/2     20/0    37    0       2.5     66      terms 20
+a   hard    0     -      ---     25    2/0      2/0     20/0    -     5       0.8     287      | lost: timeout 20
+b   easy    100   16     16-17   70    0/1      2/1     0/0     22    2       2.3     1252    surrender 20
+b   normal  0     -      ---     19    6/0      6/0     0/1     -     5       0.7     41       | lost: timeout 20
 b   hard    0     -      ---     16    4/1      5/1     0/2     -     6       0.5     47       | lost: timeout 18, dismissed 2
-c   easy    100   25     24-25   66    0/1      1/1     20/0    23    1       1.9     16      terms 20
-c   normal  0     -      ---     52    1/2      3/2     20/0    -     2       1.7     162      | lost: timeout 20
-c   hard    0     -      ---     22    2/3      5/3     20/0    -     3       1.2     95       | lost: timeout 20
-d   easy    100   24     22-28   68    0/1      1/1     1/0     46    1       1.6     591     terms 19, surrender 1
-d   normal  90    28     25-32   60    0/2      2/2     1/0     46    1       1.4     335     terms 18 | lost: timeout 2
-d   hard    60    33     27-38   40    3/2      3/2     0/0     45    1       1.3     457     terms 9, inside 2, surrender 1 | lost: timeout 8
-e   easy    0     -      ---     64    0/0      0/0     20/0    -     48      0.0     961      | lost: timeout 20
-e   normal  0     -      ---     0     0/0      0/0     20/20   -     35      0.0     31       | lost: dismissed 20
-e   hard    0     -      ---     0     0/0      0/0     20/20   -     32      0.0     291      | lost: dismissed 20
-f   easy    100   25     24-25   68    0/1      1/1     0/0     50    1       1.4     628     surrender 15, terms 5
-f   normal  100   23     23-24   61    0/2      2/2     0/0     48    1       1.0     246     terms 20
-f   hard    75    37     34-39   50    0/1      2/1     3/0     42    2       1.5     115     surrender 2, terms 13 | lost: timeout 5
-g   easy    100   25     24-25   68    0/1      1/1     0/0     50    1       1.4     628     surrender 14, terms 6
-g   normal  100   23     23-23   61    0/2      2/2     0/0     48    1       1.0     246     terms 20
-g   hard    85    37     34-39   54    0/2      2/2     0/0     42    2       1.5     115     terms 17 | lost: timeout 3
+c   easy    100   12     12-13   66    0/1      1/1     20/0    24    0       4.2     159     terms 20
+c   normal  100   23     23-23   66    0/3      3/3     20/0    26    0       2.7     57      terms 20
+c   hard    0     -      ---     24    3/3      8/3     20/0    -     2       1.6     83       | lost: timeout 16, dismissed 4
+d   easy    100   23     18-34   68    0/1      1/1     5/0     48    1       1.9     577     terms 20
+d   normal  95    25     22-34   63    0/2      2/2     6/0     49    1       1.8     557     terms 17, inside 2 | lost: timeout 1
+d   hard    65    35     25-39   39    4/3      4/3     0/0     50    1       1.5     521     terms 11, inside 2 | lost: timeout 7
+e   easy    0     -      ---     70    0/0      0/0     0/0     -     48      0.0     1849     | lost: timeout 20
+e   normal  0     -      ---     43    0/0      0/0     0/0     -     36      0.0     769      | lost: timeout 20
+e   hard    0     -      ---     0     0/0      0/0     0/20    -     33      0.0     279      | lost: dismissed 20
+f   easy    100   18     18-18   68    0/1      1/1     0/0     46    1       1.5     817     terms 20
+f   normal  100   18     18-19   66    0/2      2/2     0/0     44    1       1.3     598     terms 20
+f   hard    90    38     36-39   51    0/1      2/1     0/0     43    2       1.5     530     terms 17, surrender 1 | lost: timeout 2
+g   easy    100   18     18-18   68    0/1      1/1     0/0     46    1       1.5     817     terms 20
+g   normal  100   18     18-18   66    0/2      2/2     0/0     44    1       1.3     598     terms 20
+g   hard    100   38     36-39   51    0/1      2/1     0/0     43    2       1.5     530     terms 19, surrender 1
 ```
 Players: a economy first then 6,500 men (scout reader); b rush, assaults at even odds (auto); c northern road and
 khans (reader); d careless (70% of the first two suggestions, 60% of one-tap fixes, random decisions; auto);

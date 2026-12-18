@@ -191,7 +191,8 @@ function meanwhile(s, step, max = 3) {
   const f = bestFarm(s); if (f) add(f.text, f.action, f.cost);
   // any other level, cheapest first
   const rest = [];
-  for (const c of CITIES) for (const b of ['farm', 'bazaar']) if (canBuild(s, c.id, b)) rest.push({ c: c.id, b, cost: BUILDINGS[b].cost[s.cities[c.id].b[b]] });
+  // (granaries come from the grain step, the army step's grain check, or wasted grain; «دشوار» keeps round 3's list)
+  for (const c of CITIES) for (const b of (s.difficulty === 'hard' ? ['granary', 'farm', 'bazaar'] : ['farm', 'bazaar'])) if (canBuild(s, c.id, b)) rest.push({ c: c.id, b, cost: BUILDINGS[b].cost[s.cities[c.id].b[b]] });
   rest.sort((a, b) => a.cost - b.cost).forEach(x => add(buildLabel(s, x.c, x.b), buildAct(x.c, x.b), x.cost));
   return out;
 }

@@ -215,7 +215,7 @@ export function initView(canvas) {
   // ---- camera ---------------------------------------------------------------------------------------
   const cam = { fx: -246, fz: 38, d: 160, gx: -246, gz: 38, gd: 160, vx: 0, vz: 0, ox: 0, oy: 0, t: 0, gt: 0, moved: true };
   const insets = { top: 0, right: 0, bottom: 0, left: 0 };
-  let W = 1, H = 1, dMax = 520;
+  let W = 1, H = 1, dMax = 520, renderScale = 1;
   const pitchOf = d => (41 + 18 * sstep(D_MIN, 420, d) - 11 * cam.t) * PI / 180;      // cam.t: the lower, nearer look of the city view
   const uppOf = d => (2 * d * tan(FOV * PI / 360)) / H;
   function limits() {
@@ -226,7 +226,7 @@ export function initView(canvas) {
   }
   function resize() {
     W = canvas.clientWidth || window.innerWidth || 800; H = canvas.clientHeight || window.innerHeight || 360;
-    renderer.setPixelRatio(min(window.devicePixelRatio || 1, Q.dpr));
+    renderer.setPixelRatio(min(window.devicePixelRatio || 1, Q.dpr) * renderScale);
     renderer.setSize(W, H, false);
     camera.aspect = W / H; camera.updateProjectionMatrix();
     dMax = clamp(620 / (2 * tan(FOV * PI / 360) * (W / H)), 300, 640);
@@ -397,7 +397,7 @@ export function initView(canvas) {
     if (vis.menu) return;
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* synthetic or lost pointer */ }
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (ptrs.size === 1) { dragging = true; tapOk = true; downX = e.clientX; downY = e.clientY; downT = performance.now(); cam.vx = cam.vz = 0; }
+    if (ptrs.size === 1) { dragging = true; tapOk = true; downX = e.clientX; downY = e.clientY; downT = performance.now(); cam.vx = cam.vz = 0; if (app.pick) hover(e.clientX, e.clientY); }
     else { tapOk = false; pinch = 0; }
   }
   function onMove(e) {
@@ -588,6 +588,7 @@ export function initView(canvas) {
     const el = now - last;
     if (el < minFrame) return;
     const dt = min(0.1, el / 1000); last = now; time += dt; frameNo++;
+    adaptTick(el);
     fps += ((1000 / max(1, el)) - fps) * 0.1;
     if (vis.menu) {                                               // main menu: a slow drift over the country
       menuT += dt; const A = TOWN.tehran, Bm = TOWN.mashhad, u = 0.5 - 0.5 * cos(menuT * 0.014);
@@ -614,7 +615,21 @@ export function initView(canvas) {
     renderer.render(scene, camera);
     calls = renderer.info.render.calls; tris = renderer.info.render.triangles;
   }
-  function start() { paused = false; cancelAnimationFrame(raf); last = performance.now() - 20; if (!document.hidden) raf = requestAnimationFrame(frame); }
+  // Adaptive quality: if the game itself runs slowly on this device, step the quality down (never up again).
+  const adapt = { on: !/[?&]noadapt/.test(location.search) && (!navigator.webdriver || /[?&]adapt=1/.test(location.search)), warm: 0, t: 0, n: 0, steps: 0, scaled: false };
+  function adaptTick(el) {
+    if (!adapt.on || app.settings.autoQuality === false || vis.menu) return;
+    if (el > 400) { adapt.warm = 0; adapt.t = 0; adapt.n = 0; return; }           // a hitch or a return from the background: start over
+    if (adapt.warm < 2000) { adapt.warm += el; return; }                           // ignore the first two seconds
+    adapt.t += el; adapt.n++;
+    if (adapt.t < 3000) return;
+    const avg = adapt.n * 1000 / adapt.t; adapt.t = 0; adapt.n = 0;
+    if (qName !== 'low' && avg < 22 && adapt.steps < 2) {
+      adapt.steps++; adapt.warm = 0;
+      try { app.setSetting('quality', qName === 'high' ? 'mid' : 'low'); app.emit('toast', { text: 'کیفیت تصویر برای روانی بازی کم شد.', tone: 'info' }); } catch (e) { /* settings are the app's */ }
+    } else if (qName === 'low' && avg < 20 && !adapt.scaled) { adapt.scaled = true; adapt.warm = 0; renderScale = 0.75; resize(); }
+  }
+  function start() { paused = false; adapt.warm = 0; adapt.t = 0; adapt.n = 0; cancelAnimationFrame(raf); last = performance.now() - 20; if (!document.hidden) raf = requestAnimationFrame(frame); }
   function stop() { paused = true; cancelAnimationFrame(raf); raf = 0; }
   function onVis() { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; playback.finish(); } else if (!paused) start(); }
   document.addEventListener('visibilitychange', onVis);
@@ -647,7 +662,7 @@ export function initView(canvas) {
       mat.dispose(); matRoad.dispose(); renderer.dispose();
     },
     // for tests and tuning (not part of the contract)
-    _debug: { cam, vis, flyTo, playback, battle, renderer, scene, camera, zoom(d) { cam.gd = d; limits(); cam.d = cam.gd; cam.fx = cam.gx; cam.fz = cam.gz; cam.moved = true; } },
+    _debug: { cam, vis, flyTo, playback, battle, renderer, scene, camera, adapt, scale: () => renderScale, zoom(d) { cam.gd = d; limits(); cam.d = cam.gd; cam.fx = cam.gx; cam.fz = cam.gz; cam.moved = true; } },
   };
 }
 void cityById;

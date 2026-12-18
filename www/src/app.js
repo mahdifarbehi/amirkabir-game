@@ -3,7 +3,7 @@ const handlers = new Map();
 const SETTINGS_KEY = 'amirkabir.settings.v1';
 
 function loadSettings() {
-  const base = { quality: 'mid', sound: true, music: true, speed: 1 };
+  const base = { quality: 'mid', autoQuality: true, sound: true, music: true, speed: 1 };
   try { return Object.assign(base, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) { return base; }
 }
 

@@ -85,7 +85,7 @@ function garden(B, x, z, w, d, rnd, dense = 1) {
 }
 
 // ---- the working buildings (each: own silhouette, own accent colour) -----------------------------------
-export function bazaarBays(t, lvl) { return [[0, 0, 0, 0], [0, 2, 4, 4], [0, 3, 5, 7], [0, 4, 7, 10]][t.tier][lvl] || 0; }
+export function bazaarBays(t, lvl) { return [[0, 0, 0, 0], [0, 2, 4, 5], [0, 3, 5, 7], [0, 4, 7, 10]][t.tier][lvl] || 0; }
 function bazaar(B, t, lvl, building, out) {
   const R = t.R, z0 = 0.17 * R, bay = 0.84, n = bazaarBays(t, lvl);
   out.bazaar = [1.25, 2.5, z0 + max(1, n) * bay * 0.5];
@@ -94,7 +94,7 @@ function bazaar(B, t, lvl, building, out) {
     const z = z0 + (i + 0.5) * bay;
     for (const s of [-1, 1]) {
       B.add(T.box, s * 0.6, 0, z, 0.5, 0.42, bay, 0, K.adobeLight, K.roofEdge);
-      B.add(T.box, s * 0.97, 0.27, z, 0.34, 0.035, bay * 0.74, 0, K.saffron, i % 3 === 1 ? K.goldLight : K.saffron);       // awning
+      if (lvl >= 2) B.add(T.box, s * 0.97, 0.27, z, 0.34, 0.035, bay * 0.74, 0, K.saffron, i % 3 === 1 ? K.goldLight : K.saffron);       // awnings come with level 2
     }
     B.add(T.vault, 0, 0.4, z, 0.78, 0.3, bay + 0.02, 0, mix(K.adobe, K.apricot, 0.4));
     if (i % 2 === 0) B.add(T.domeLo, 0, 0.62, z, 0.42, 0.26, 0.42, 0, K.plaster);
@@ -116,7 +116,7 @@ function bazaar(B, t, lvl, building, out) {
   if (n || building) standard(B, out.bazaar[0], out.bazaar[2], out.bazaar[1], K.saffron);
 }
 function granary(B, t, lvl, building, out) {
-  const R = t.R, x = -0.6 * R, z = 0.46 * R, n = [0, 2, 4, 6][lvl] || 0, w = 1.5 + 0.55 * max(1, n / 2), d = 2.1;
+  const R = t.R, x = -0.6 * R, z = 0.46 * R, n = [0, 1, 3, 5][lvl] || 0, w = 1.5 + 0.55 * max(1, (n + 1) / 2), d = 2.1;
   out.granary = [x + w / 2 + 0.25, 2.3, z - d / 2 + 0.1];
   if (!n) stakes(B, x, z, 1.8, 1.6);
   else {
@@ -124,7 +124,7 @@ function granary(B, t, lvl, building, out) {
     const wl = mix(K.mudWhite, K.adobe, 0.35);
     B.add(T.box, x, 0, z - d / 2, w, 0.2, 0.1, 0, wl, K.mudWhite); B.add(T.box, x - w / 2, 0, z, 0.1, 0.2, d, 0, wl, K.mudWhite); B.add(T.box, x + w / 2, 0, z, 0.1, 0.2, d, 0, wl, K.mudWhite);
     for (let i = 0; i < n; i++) {
-      const cx = x + (((i / 2) | 0) - (n / 2 - 1) / 2) * 0.98, cz = z + (i % 2 ? 0.48 : -0.5);
+      const cx = n === 1 ? x : x + (((i / 2) | 0) - ((n + 1) / 2 - 1) / 2) * 0.98, cz = n === 1 ? z - 0.05 : z + (i % 2 ? 0.48 : -0.5);
       B.add(T.hive, cx, 0, cz, 0.9, 0.82, 0.9, i * 0.7, K.mudWhite);
       B.add(T.box, cx, 0, cz + 0.42, 0.14, 0.26, 0.06, 0, K.timber, K.timber);
     }
@@ -145,8 +145,16 @@ function barracks(B, t, lvl, building, side, out) {
     for (const sx of [-1, 1]) B.add(T.taper4, x + sx * 0.4, 0, z + s / 2, 0.26, 0.6, 0.26, 0, wl, K.indigo);                  // gate posts
     const cols = lvl + 1, rows = lvl >= 2 ? 2 : 1;
     for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) B.add(T.tent, x - s / 2 + 0.55 + i * ((s - 1.1) / max(1, cols - 1)), 0, z + 0.1 + j * 0.72 - (rows - 1) * 0.1, 0.5, 0.38, 0.6, 0, K.indigo);
-    if (lvl >= 2) B.add(T.box, x, 0, z - s / 2 + 0.42, s - 0.5, 0.42, 0.5, 0, K.adobeLight, K.indigo);                          // long hall
-    if (lvl >= 3) { B.add(T.taper4, x + s / 2 - 0.1, 0, z - s / 2 + 0.1, 0.5, 0.95, 0.5, 0, wl, K.indigo); for (const k of [0, 1]) gun(B, x + s / 2 - 0.55, z + 0.3 + k * 0.5, -PI / 2); }
+    if (lvl >= 2) {                                                                                                            // long hall and a flag tower
+      B.add(T.box, x, 0, z - s / 2 + 0.42, s - 0.5, 0.42, 0.5, 0, K.adobeLight, K.indigo);
+      B.add(T.taper4, x + s / 2 - 0.1, 0, z - s / 2 + 0.1, 0.56, 1.25, 0.56, 0, wl, K.indigo); banner(B, side, x + s / 2 - 0.1, z - s / 2 + 0.1, 2.5, 0.6);
+    }
+    if (lvl >= 3) {                                                                                                            // gun park and stables outside the east wall
+      for (const k of [0, 1, 2]) gun(B, x + s / 2 - 0.55, z + 0.1 + k * 0.45, -PI / 2);
+      const sx = x + s / 2 + 0.55;
+      B.add(T.box, sx, 0.34, z, 0.7, 0.06, s * 0.8, 0, K.timber, K.indigo);
+      for (let i = 0; i < 5; i++) { const hz = z - s * 0.32 + i * (s * 0.16); B.add(T.box, sx, 0, hz, 0.3, 0.2, 0.1, 0, mul(K.timber, 0.8 + (i % 2) * 0.25), K.timber); B.add(T.box, sx - 0.33, 0, hz + s * 0.08, 0.04, 0.34, 0.04, 0, K.timber, K.timber); }
+    }
     banner(B, side, x, z + s / 2 - 0.45, 2.3, 0.85);
   }
   if (building) scaffold(B, x + (lvl ? 0 : 0), z - (lvl ? s / 2 + 0.7 : 0), 1.4, 1.0, 0.7);
