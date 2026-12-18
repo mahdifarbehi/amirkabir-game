@@ -7,7 +7,7 @@ import { CITIES, KHANS, BUILDINGS, UNITS, ROADS, cityById, roadById, roadBetween
 import {
   DIFF, econ, govArmies, armiesAt, enemyArmiesAt, men, eatsOf, upkeepOf, unitCost, farmOut, supplyAt, supplyReach, findPath,
   etaTurns, govEnemyCity, sumPower, power, TERMS_AT, KHORASAN, maxLevel, bazaarOut, farmAvg, REFORMS, REFORM_IDS, isolated,
-  supportDrop, cityNeighbours, hopCosts, roadWorkCost, GRANARY_CAP, BUDGET_SAVING, wallMult, oddsOf, prosperityOf,
+  supportDrop, cityNeighbours, hopCosts, roadWorkCost, GRANARY_CAP, BUDGET_SAVING, budgetSaving, wallMult, oddsOf, prosperityOf,
 } from './rules.js';
 import { seasonOf, FARM_SEASON } from './data.js';
 import { cname, faNum, goldFa, grainFa, menFa, monthsFa, joinFa, bfa, khanFa, dateFa, ODDS_FA } from './text.js';
@@ -16,7 +16,9 @@ import { fieldArmy, GARRISON_ENOUGH, planText } from './ai.js';
 import { sallyOf } from './battle.js';
 
 const EAST = new Set(['shahrud', ...KHORASAN]);
-const ARMY_GOAL = 4000;
+const ARMY_GOAL_N = 5000;   // «دشوار»: 4,000, as tuned in round 3
+const armyGoal = s => (s.difficulty === 'hard' ? 4000 : ARMY_GOAL_N);
+const TREASURY_GOAL = 250;               // the budget reform alone gives about +157: it takes a bazaar too
 export const mainArmy = s => govArmies(s).sort((a, b) => men(b) - men(a) || (a.id < b.id ? -1 : 1))[0] || null;
 const ok = (s, action) => !!action && can(s, action).ok;
 const building = (s, b) => CITIES.filter(c => s.cities[c.id].owner === 'gov' && s.cities[c.id].build && s.cities[c.id].build.b === b).map(c => c.id);
@@ -79,7 +81,7 @@ function canBuild(s, city, b) { const st = s.cities[city]; return st.owner === '
 // the fix that best mends the gold forecast, if any helps
 function goldFix(s, now) {
   const cands = [];
-  if (ok(s, { t: 'reform', id: 'budget' })) cands.push({ label: `تنظیم دفتر مالیه (${goldFa(REFORMS.budget.cost)})`, action: { t: 'reform', id: 'budget' }, mod: { cost: REFORMS.budget.cost, gain: BUDGET_SAVING, gainAt: 1 } });
+  if (ok(s, { t: 'reform', id: 'budget' })) cands.push({ label: `تنظیم دفتر مالیه (${goldFa(REFORMS.budget.cost)})`, action: { t: 'reform', id: 'budget' }, mod: { cost: REFORMS.budget.cost, gain: budgetSaving(s), gainAt: 1 } });
   for (const c of CITIES) {
     if (!canBuild(s, c.id, 'bazaar')) continue;
     const l = s.cities[c.id].b.bazaar;
@@ -151,9 +153,8 @@ export function recruitOk(s, city, u = 'inf') {
 // What the treasury should keep back for the campaign: terms and khans' gifts cost gold.
 function reserveOf(s, step) {
   const e = econ(s);
-  let r = 120 + Math.max(0, -e.goldNet) * 2;
+  let r = 60 + Math.max(0, -e.goldNet) * 2;
   if (['khorasan', 'isolate', 'mashhad'].includes(step)) r += 450;
-  if (step === 'army') r += unitCost(s, 'inf');
   return r;
 }
 // «در این میان»: worthwhile things to build while the main step waits. Ordered by worth.
@@ -190,7 +191,7 @@ function meanwhile(s, step, max = 3) {
   const f = bestFarm(s); if (f) add(f.text, f.action, f.cost);
   // any other level, cheapest first
   const rest = [];
-  for (const c of CITIES) for (const b of ['granary', 'farm', 'bazaar']) if (canBuild(s, c.id, b)) rest.push({ c: c.id, b, cost: BUILDINGS[b].cost[s.cities[c.id].b[b]] });
+  for (const c of CITIES) for (const b of ['farm', 'bazaar']) if (canBuild(s, c.id, b)) rest.push({ c: c.id, b, cost: BUILDINGS[b].cost[s.cities[c.id].b[b]] });
   rest.sort((a, b) => a.cost - b.cost).forEach(x => add(buildLabel(s, x.c, x.b), buildAct(x.c, x.b), x.cost));
   return out;
 }
@@ -325,11 +326,11 @@ export function issues(s) {
   }
   // the barracks stand idle while the current step still needs men
   const army = totalMen(s);
-  if (chainStep(s) === 'army' && army < ARMY_GOAL && !s.cities.tehran.queue.length && recruitOk(s, 'tehran')) {
+  if (chainStep(s) === 'army' && army < armyGoal(s) && !s.cities.tehran.queue.length && recruitOk(s, 'tehran')) {
     push({ id: 'barracks', who: 'sardar', tone: 'info', lvl: 1, prio: 30, cool: 4, title: 'سربازخانه بیکار', cityId: 'tehran',
       fix: { label: `۵۰۰ پیاده در تهران (${goldFa(unitCost(s, 'inf'))})`, action: { t: 'recruit', city: 'tehran', u: 'inf' } },
       text: `سپاه ${menFa(army)} است و سربازخانه تهران این ماه بیکار است.`,
-      detail: `برای خراسان دست‌کم ${menFa(ARMY_GOAL)} لازم داریم؛ خزانه و انبار یک دسته دیگر را برمی‌تابند.` });
+      detail: `برای خراسان دست‌کم ${menFa(armyGoal(s))} لازم داریم؛ خزانه و انبار یک دسته دیگر را برمی‌تابند.` });
   }
   // winter is coming
   if (s.date.m === 9 && totalEat(s) > 0) {
@@ -399,7 +400,7 @@ export function monthsNeeded(s) {
   const sieging = m.siege ? 0 : 1;
   const drop = m.siege ? supportDrop(s, 'mashhad').total : 7;
   const siege = Math.min(m.stores, Math.ceil(Math.max(0, m.support - TERMS_AT) / Math.max(1, drop)));
-  const armyGap = totalMen(s) < ARMY_GOAL ? 3 : 0;
+  const armyGap = totalMen(s) < armyGoal(s) ? 3 : 0;
   const towns = ['sabzevar', 'nishapur'].filter(id => s.cities[id].owner !== 'gov').length * 2;
   return Math.max(1, (m.siege ? 0 : walk + sieging) + siege + armyGap + (m.siege ? 0 : towns));
 }
@@ -411,12 +412,17 @@ function clockAdvice(s) {
 
 // ---------- the current objective ----------
 // The chain: money, then winter stores, then the army those can feed, then the base, the province and the city.
-const STEPS = ['treasury', 'grain', 'army', 'shahrud', 'khorasan', 'isolate', 'mashhad'];
+// The opening tells one story: money, then the army it pays for, then the stores that army needs for next winter.
+const STEPS = ['treasury', 'army', 'grain', 'shahrud', 'khorasan', 'isolate', 'mashhad'];
+// «دشوار» keeps its round-3 order and treasury goal (stores before the army: less margin there)
+const STEPS_HARD = ['treasury', 'grain', 'army', 'shahrud', 'khorasan', 'isolate', 'mashhad'];
+const stepsOf = s => (s.difficulty === 'hard' ? STEPS_HARD : STEPS);
+const treasuryGoal = s => (s.difficulty === 'hard' ? 200 : TREASURY_GOAL);
 function stepDone(s, id) {
   const e = econ(s);
   switch (id) {
-    case 'treasury': return e.goldNet >= 200;
-    case 'army': return totalMen(s) >= ARMY_GOAL;
+    case 'treasury': return treasuryNet(s) >= treasuryGoal(s);
+    case 'army': return totalMen(s) >= armyGoal(s);
     case 'grain': return e.grainCap >= Math.max(1500, totalEat(s) * 3);
     case 'shahrud': return s.cities.shahrud.owner === 'gov' && s.cities.shahrud.b.granary >= 1 && govArmies(s).some(a => EAST.has(a.at) && men(a) >= 3000);
     case 'khorasan': return ['sabzevar', 'jajarm', 'bojnurd', 'quchan', 'nishapur'].some(id => s.cities[id].owner === 'gov');
@@ -425,14 +431,20 @@ function stepDone(s, id) {
     default: return false;
   }
 }
+// monthly net with the bazaars and the budget reform already under way counted in
+function treasuryNet(s) {
+  let n = econ(s).goldNet;
+  for (const c of CITIES) { const b = s.cities[c.id].build; if (b && b.b === 'bazaar' && s.cities[c.id].owner === 'gov') n += bazaarOut(c.id, s.cities[c.id].b.bazaar + 1) - bazaarOut(c.id, s.cities[c.id].b.bazaar); }
+  return n;
+}
 function chainStep(s) {
   const done = s.flags.objDone || [];
-  return STEPS.find(x => !done.includes(x) && !stepDone(s, x)) || 'mashhad';
+  return stepsOf(s).find(x => !done.includes(x) && !stepDone(s, x)) || 'mashhad';
 }
 export function updateObjectives(s, ctx) {
   const done = s.flags.objDone || (s.flags.objDone = []);
   let fresh = null;
-  for (const id of STEPS) if (!done.includes(id) && stepDone(s, id)) { done.push(id); fresh = id; }
+  for (const id of stepsOf(s)) if (!done.includes(id) && stepDone(s, id)) { done.push(id); fresh = id; }
   if (fresh && ctx && fresh !== 'mashhad' && !s.flags.peace) {
     const next = chainObjective(s);
     ctx.notes.push({ who: 'monshi', tone: 'good', title: 'گامی برداشته شد', prio: 50,
@@ -489,10 +501,30 @@ function reinforce(s, main, sug) {
   for (const a of govArmies(s)) if (a.id !== main.id && !a.dest && a.at !== main.at && men(a) >= 400 && !KHORASAN.includes(a.at)) sug(`${a.name} به ${main.name} بپیوندد`, { t: 'move', army: a.id, to: main.at });
   for (const c of CITIES) if (s.cities[c.id].owner === 'gov' && s.cities[c.id].b.barracks > 0 && recruitOk(s, c.id)) sug(`۵۰۰ پیاده در ${c.fa} (${goldFa(unitCost(s, 'inf'))})`, { t: 'recruit', city: c.id, u: 'inf' });
 }
+// A town out of supply: the granary (in a town we hold) that would bring it within reach, if any.
+function depotFor(s, town) {
+  if (supplyAt(s, town).ok) return null;
+  const near = CITIES.filter(c => s.cities[c.id].owner === 'gov' && s.cities[c.id].b.granary === 0)
+    .map(c => ({ id: c.id, p: findPath(s, 'gov', c.id, town) })).filter(x => x.p).sort((a, b) => a.p.cost - b.p.cost);
+  for (const { id } of near) {
+    const st = s.cities[id];
+    if (st.build && st.build.b === 'granary') return { id, building: true };
+    st.b.granary = 1; const okThere = supplyAt(s, town).ok; st.b.granary = 0;
+    if (okThere && canBuild(s, id, 'granary')) return { id, label: buildLabel(s, id, 'granary'), action: buildAct(id, 'granary') };
+  }
+  return null;
+}
 // the move to a town, or what it takes first
 function marchOn(s, out, main, town, label, sug) {
   const p = findPath(s, 'gov', main.at, town), dest = town;
   if (p && p.blockedAt) town = p.blockedAt;                         // the town on the way is the one that sallies
+  const dep = depotFor(s, town);
+  if (dep) {                                                        // captured towns' granaries are bare: a depot first
+    out.blockers.push(dep.building ? `انبار ${cname(dep.id)} در دست ساخت است؛ بی آن، سپاه در ${cname(town)} بی‌آذوقه می‌ماند.`
+      : `${cname(town)} بیرون از خط آذوقه است؛ نخست انباری در ${cname(dep.id)} بسازید، وگرنه سپاه ماهی ۸٪ از دست می‌دهد.`);
+    if (!dep.building) sug(dep.label, dep.action); else reinforce(s, main, sug);
+    return;
+  }
   if (strongEnough(s, main, town)) { sug(label, { t: 'move', army: main.id, to: dest }); return; }
   const def = enemyArmiesAt(s, town).reduce((t, a) => ({ inf: t.inf + a.inf, cav: t.cav + a.cav }), { inf: 0, cav: 0 });
   out.blockers.push(`درون ${cname(town)} ${menFa(def.inf + def.cav)} است و پیش از محاصره، سپاه بزرگ‌تری لازم است؛ وگرنه بیرون می‌زنند.`);
@@ -503,23 +535,23 @@ function chainObjective(s) {
   if (s.flags.peace) {
     const p = prosperityOf(s);
     const out = { id: 'peace', title: TITLES.peace, why: 'جنگ پایان یافته است. هر بازار و انبار و کاروانسرا و هر اصلاح، کشور را آبادتر می‌کند.',
-      blockers: [`آبادانی: ${p.label} (${faNum(p.score)} از ${faNum(100)}).`], progress: p.score / 100, done: [...STEPS], suggest: [], cityId: 'tehran' };
+      blockers: [`آبادانی: ${p.label} (${faNum(p.score)} از ${faNum(100)}).`], progress: p.score / 100, done: [...stepsOf(s)], suggest: [], cityId: 'tehran' };
     out.suggest = meanwhile(s, 'peace', 3).map(x => ({ label: x.label.replace('در این میان: ', ''), action: x.action }));
     return out;
   }
-  const done = STEPS.filter(id => (s.flags.objDone || []).includes(id) || stepDone(s, id));
-  const id = STEPS.find(x => !done.includes(x)) || 'mashhad';
+  const done = stepsOf(s).filter(id => (s.flags.objDone || []).includes(id) || stepDone(s, id));
+  const id = stepsOf(s).find(x => !done.includes(x)) || 'mashhad';
   const e = econ(s), army = totalMen(s), main = mainArmy(s);
   const out = { id, title: TITLES[id], why: '', blockers: [], progress: 0, done, suggest: [] };
   const sug = (label, action) => { if (ok(s, action) && !out.suggest.some(x => JSON.stringify(x.action) === JSON.stringify(action))) out.suggest.push({ label, action }); };
   switch (id) {
     case 'treasury': {
       out.why = 'بی‌پول نه سرباز می‌شود گرفت نه انبار ساخت. هر ۵۰۰ سرباز پیاده ماهی ۲۰ تومان مواجب می‌خواهد؛ پیش از سپاه، درآمدی پایدار لازم است.';
-      out.progress = clamp(e.goldNet / 200);
-      out.blockers.push(`درآمد خالص ماهانه ${signedFa(e.goldNet)} تومان است؛ برای سپاهی که لازم داریم دست‌کم +${faNum(200)} می‌خواهیم.`);
+      out.progress = clamp(treasuryNet(s) / treasuryGoal(s));
+      out.blockers.push(`درآمد خالص ماهانه ${signedFa(e.goldNet)} تومان است؛ برای سپاهی که لازم داریم دست‌کم +${faNum(treasuryGoal(s))} می‌خواهیم.`);
       if (building(s, 'bazaar').length) out.blockers.push(`بازار ${joinFa(building(s, 'bazaar').map(cname))} در دست ساخت است.`);
       const fixes = [];
-      if (ok(s, { t: 'reform', id: 'budget' })) fixes.push({ r: BUDGET_SAVING / REFORMS.budget.cost, label: `تنظیم دفتر مالیه (${goldFa(REFORMS.budget.cost)}، ماهی +${faNum(BUDGET_SAVING)})`, action: { t: 'reform', id: 'budget' } });
+      if (ok(s, { t: 'reform', id: 'budget' })) fixes.push({ r: budgetSaving(s) / REFORMS.budget.cost, label: `تنظیم دفتر مالیه (${goldFa(REFORMS.budget.cost)}، ماهی +${faNum(budgetSaving(s))})`, action: { t: 'reform', id: 'budget' } });
       for (const c of CITIES) {
         if (!canBuild(s, c.id, 'bazaar')) continue;
         const l = s.cities[c.id].b.bazaar, gain = bazaarOut(c.id, l + 1) - bazaarOut(c.id, l), cost = BUILDINGS.bazaar.cost[l];
@@ -540,8 +572,8 @@ function chainObjective(s) {
     }
     case 'army': {
       out.why = 'سالار در خراسان پادگان و سوار دارد. با کمتر از این شمار، نه محاصره دوام می‌آورد نه شهری پس گرفته می‌شود. سپاهی آمیخته بهتر است: بیشتر پیاده، کمی سواره برای دیده‌بانی و دنبال کردن گریختگان، و پیش از شهرهای دیواردار توپ.';
-      out.progress = clamp(army / ARMY_GOAL);
-      out.blockers.push(`سپاه ${menFa(army)} است؛ ${menFa(ARMY_GOAL)} لازم است.`);
+      out.progress = clamp(army / armyGoal(s));
+      out.blockers.push(`سپاه ${menFa(army)} است؛ ${menFa(armyGoal(s))} لازم است.`);
       const bar = CITIES.filter(c => s.cities[c.id].owner === 'gov' && s.cities[c.id].b.barracks > 0);
       out.blockers.push(`سربازخانه: ${joinFa(bar.map(c => `${c.fa} (درجه ${faNum(s.cities[c.id].b.barracks)})`))}؛ هر درجه ماهی یک دسته.`);
       const fits = bar.filter(c => recruitOk(s, c.id));

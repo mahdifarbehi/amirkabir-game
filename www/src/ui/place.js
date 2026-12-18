@@ -138,7 +138,7 @@ export function letterHtml(r, i, opt = {}) {
     const why = opt.done ? '' : opt.fail || (can(r.action).ok ? '' : can(r.action).reason || '');
     if (why) act += `<p class="why">${ic('info')}<span>${esc(why)}</span></p>`;
   }
-  const det = r.detail ? (opt.open ? `<span class="detail">${esc(r.detail)}</span>` : ` <button type="button" class="more-btn" data-a="more" data-i="${i}">بیشتر بخوان</button>`) : '';
+  const det = r.detail ? (opt.open ? `<span class="detail">${esc(r.detail)}</span>` : ` <button type="button" class="more-btn" data-a="more" data-i="${i}">بیشتر بخوانید</button>`) : '';
   return `<div class="letter tone-${toneOf(r.tone)}${where ? ' has-place' : ''}" data-i="${i}" ${where ? `data-a="goto" ${where} role="button" tabindex="0"` : ''} style="--i:${i}">
     <div class="lt"><p class="lh">${ic(adv.icon)}<b>${esc(r.title || adv.role || '')}</b><small>${esc(adv.fa)}</small></p>
     <p class="ltx">${esc(r.text || '')}${det}</p>${act ? `<div class="lact">${act}</div>` : ''}</div>
@@ -167,14 +167,14 @@ export function actionLabel(a) {
     default: return 'انجامش بده';
   }
 }
-export function remedyBtn(action, label) {
+export function remedyBtn(action, label, extra = '', kicker = '') {
   if (!action || !action.t) return '';
   const chk = can(action);
   const text = String(label || actionLabel(action));
   const g = chk.cost && (typeof chk.cost === 'number' ? chk.cost : chk.cost.gold);
   const cost = g && !/تومان/.test(text) ? ` · ${n(g)} تومان` : '';
-  return btn(`${ic(action.t === 'move' ? 'move' : 'seal')}<span>${esc(text)}${cost}</span>`,
-    `data-a="do" data-act="${esc(JSON.stringify(action))}"`, 'seal small remedy', chk.ok ? '' : (chk.reason || 'اکنون ممکن نیست.'));
+  return btn(`${ic(action.t === 'move' ? 'move' : 'seal')}<span>${kicker ? `<small>${esc(kicker)}</small>` : ''}${esc(text)}${cost}</span>`,
+    `data-a="do" data-act="${esc(JSON.stringify(action))}"`, `seal small remedy${extra ? ' ' + extra : ''}`, chk.ok ? '' : (chk.reason || 'اکنون ممکن نیست.'));
 }
 
 function armiesHere(id) {
@@ -272,7 +272,7 @@ export function enemyCity(id) {
       ${support != null ? `<div class="wide"><dt>${ic('flag')}هواداری شورش</dt><dd>${meter(support / 100, sTone)}<small>${support > 40 ? 'هنوز پای سالار ایستاده‌اند' : 'آمادهٔ گفت‌وگو'}</small></dd></div>` : ''}
       ${stores != null ? `<div><dt>${ic('wheat')}آذوقهٔ شهر</dt><dd>${stores > 0 ? `${monthsFa(stores)}` : 'تمام شده'}</dd></div>` : ''}
     </dl>${notes}
-    ${army && army.side === 'gov' ? siegeChoices(id, army.id) : `<p class="hint">${ic('info')}برای محاصره، سپاهی را به این شهر بفرست. ${support != null && support <= 40 ? 'هواداری شورش سست است: امان‌نامه ممکن است.' : ''}</p>`}
+    ${army && army.side === 'gov' ? siegeChoices(id, army.id) : `<p class="hint">${ic('info')}برای محاصره، سپاهی را به این شهر بفرستید. ${support != null && support <= 40 ? 'هواداری شورش سست است: امان‌نامه ممکن است.' : ''}</p>`}
     ${armiesHere(id)}`;
 }
 

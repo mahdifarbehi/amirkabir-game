@@ -6,8 +6,8 @@ import { CITIES, ROADS, KHANS, UNITS, BUILDINGS, FARM_SEASON, seasonOf, cityById
 // 'active' = the full Salar of DESIGN.md (relief, retake, regrowth). sortie: defenders sally out only when their
 // field power is this many times the besiegers' (null = never).
 export const DIFF = {
-  easy:   { fa: 'آرام',   gold: 1000, enemy: 0.8,  drift: 0,   driftFrom: 99, gift: 0.8,  giftRise: 0,    riders: 0.5,  support: -5, court: 460, maxTurns: 48, ai: 'none',   sortie: null, regen: 0 },
-  normal: { fa: 'متعادل', gold: 750,  enemy: 1.0,  drift: 1.0, driftFrom: 8,  gift: 1.0,  giftRise: 0.01, riders: 0.5,  support: 0,  court: 500, maxTurns: 36, ai: 'once',   sortie: 1.6,  regen: 0.5 },
+  easy:   { fa: 'آرام',   gold: 1900, enemy: 0.8,  drift: 0,   driftFrom: 99, gift: 0.8,  giftRise: 0,    riders: 0.5,  support: -5, court: 460, maxTurns: 48, ai: 'none',   sortie: null, regen: 0 },
+  normal: { fa: 'متعادل', gold: 1500, enemy: 1.0,  drift: 1.0, driftFrom: 8,  gift: 1.0,  giftRise: 0.01, riders: 0.5,  support: 0,  court: 500, maxTurns: 36, ai: 'once',   sortie: 1.6,  regen: 0.5 },
   hard:   { fa: 'دشوار',  gold: 700,  enemy: 1.1,  drift: 1.2, driftFrom: 6,  gift: 1.2,  giftRise: 0.025, riders: 0.25, support: 5,  court: 500, maxTurns: 39, ai: 'active', sortie: 1.3,  regen: 1 },
 };
 export const TAX = { 1: 50, 2: 90, 3: 200 };          // tomans a month from each held town, by tier
@@ -17,7 +17,7 @@ export const FARM_RATE = 100;                          // kharvar a month per fa
 export const BASE_CAP = 300;                           // the capital's royal stores, always there
 export const GRANARY_CAP = 300;                        // per granary level in a held town
 export const MILITIA = 150;                            // townsmen who defend an empty held town, per tier
-export const BUDGET_SAVING = 150;                      // court expenses saved by the budget reform
+export const BUDGET_SAVING = 200;                      // court expenses saved by the budget reform
 export const TERMS_AT = 40;                            // support at or below which a besieged town takes terms
 export const KHORASAN = ['jajarm', 'bojnurd', 'quchan', 'sabzevar', 'nishapur', 'mashhad', 'torshiz', 'torbat'];
 // support lost in Mashhad when a town around it falls (the noose tightens)
@@ -25,7 +25,7 @@ export const MASHHAD_HIT = { sabzevar: 7, nishapur: 9, torshiz: 4, jajarm: 2, bo
 
 export const REFORMS = {
   budget:  { fa: 'تنظیم دفتر مالیه', cost: 300, trust: -5,
-             effect: `هزینه دربار و دیوان ماهی ${faNum(150)} تومان کم می‌شود`, price: 'درباریانی که مستمری‌شان بریده شد بدگویی می‌کنند (اعتماد شاه −۵)',
+             effect: `هزینه دربار و دیوان ماهی ${faNum(BUDGET_SAVING)} تومان کم می‌شود (در «دشوار» ${faNum(150)})`, price: 'درباریانی که مستمری‌شان بریده شد بدگویی می‌کنند (اعتماد شاه −۵)',
              history: 'documented', note: 'کمیسیون بودجه به ریاست میرزا یوسف مستوفی‌الممالک؛ مواجب دیوانیان گاه تا نیمه کم شد.' },
   nezam:   { fa: 'نظام جدید', cost: 500, trust: -3,
              effect: 'پیاده‌نظام مشق تازه می‌بیند: نیروی هر سرباز پیاده ۲۰٪ بیشتر', price: 'سرکرده‌های کهنه ناخشنودند (اعتماد شاه −۳)',
@@ -180,7 +180,8 @@ export function grainCap(s) {
   for (const c of CITIES) { const st = s.cities[c.id]; if (st.owner === 'gov') cap += st.b.granary * GRANARY_CAP; }
   return cap;
 }
-export const courtCost = s => DIFF[s.difficulty].court - (s.reforms.budget ? BUDGET_SAVING : 0);
+export const budgetSaving = s => (s.difficulty === 'hard' ? 150 : BUDGET_SAVING);   // «دشوار» kept as tuned in round 3
+export const courtCost = s => DIFF[s.difficulty].court - (s.reforms.budget ? budgetSaving(s) : 0);
 export function unitCost(s, u) { return u === 'art' && s.reforms.arsenal ? Math.round(UNITS.art.cost * 0.6) : UNITS[u].cost; }
 export function buildCost(id, b, lvl) { return BUILDINGS[b].cost[lvl]; }
 

@@ -473,6 +473,7 @@ test('warnings come at least 3 months before either defeat', () => {
 // ---------- round 2: guidance, pace, peace ----------
 function followObjective(g, stats) {
   for (let k = 0; k < 4; k++) {
+    if (g.state.over) break;                            // the campaign ended within this month
     const pb = g.pendingBattle && g.pendingBattle();
     if (pb) { g.do({ t: 'battle', order: 'auto' }); continue; }
     const o = g.objective();
@@ -506,7 +507,7 @@ test('following only objective().suggest[0] never starves or leaves pay unpaid, 
 test('a pressing gap becomes the objective, with its remedy first', () => {
   const g = createGame({ seed: 91 });
   const m = main(g);
-  m.inf = 3000;                                         // more mouths than the stores can carry through winter
+  m.inf = 3500;                                         // more mouths than the stores can carry through winter
   g.state.gold = 3000;                                  // (and money enough, so grain is the gap)
   const o = g.objective();
   assert.equal(o.id, 'urgent'); assert.equal(o.urgent, 'grain');

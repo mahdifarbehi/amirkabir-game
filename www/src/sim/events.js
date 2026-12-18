@@ -133,8 +133,8 @@ export const DECISIONS = {
     detail: () => 'پیکی پنهانی از مشهد رسیده است. کریمداد خان هزاره و اوراز خان سرخسی از سالار بریده‌اند و می‌گویند اگر پاداششان را بدهیم شبانه دروازه‌ای را می‌گشایند.',
     trigger: s => s.cities.mashhad.owner === 'rebel' && !!s.cities.mashhad.siege && s.cities.mashhad.support <= 60,
     options: [
-      { id: 'pay', label: 'وعده پاداش', cost: 400, effects: () => ['−۴۰۰ تومان', 'پایان همین ماه دروازه از درون گشوده می‌شود، اگر محاصره برپا بماند'],
-        apply: s => { s.gold -= 400; s.flags.insiders = s.turn; } },
+      { id: 'pay', label: 'وعده پاداش', cost: 700, effects: () => ['−۷۰۰ تومان', 'پایان همین ماه دروازه از درون گشوده می‌شود، اگر محاصره برپا بماند'],
+        apply: s => { s.gold -= 700; s.flags.insiders = s.turn; } },
       { id: 'wait', label: 'ادامه محاصره، بی‌پاداش', effects: () => ['هواداری شورش در مشهد −۳ (خبر سستی سالار پخش می‌شود)'],
         apply: s => { s.cities.mashhad.support = Math.max(0, s.cities.mashhad.support - 3); } },
     ],

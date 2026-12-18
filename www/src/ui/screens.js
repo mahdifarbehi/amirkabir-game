@@ -1,9 +1,8 @@
 // Full screens: main menu, new-game choice, campaign introduction, about, and the end of a campaign.
-import { app, el, esc, n, st, arr, dateFa, MAX_TURNS, maxTurns, meter, trustTone, D } from './util.js';
+import { app, el, esc, n, st, sim, arr, dateFa, MAX_TURNS, maxTurns, meter, trustTone, D } from './util.js';
 import { ic } from './icons.js';
 import { sheet, closeSheet, pushLayer, removeLayer, toast } from './layers.js';
 import { sfx } from '../audio.js';
-import { prosperityHtml } from './panel.js';
 import { almanacSheet } from './almanac.js';
 
 let menu, ctx;
@@ -24,10 +23,10 @@ const INTRO = () => {
   const c = arr(simX('INTRO'));
   if (c.length) return c.map(x => (typeof x === 'string' ? { title: '', text: x } : { title: x.title || x.fa || '', text: x.text || x.body || '' }));
   return [
-    { icon: 'seal', title: 'صدراعظم تازه', text: 'آبان ۱۲۲۷. ناصرالدین‌شاه جوان، میرزا تقی‌خان امیرکبیر را صدراعظم کرده است. تو امیرکبیری.' },
+    { icon: 'seal', title: 'صدراعظم تازه', text: 'آبان ۱۲۲۷. ناصرالدین‌شاه جوان، میرزا تقی‌خان امیرکبیر را صدراعظم کرده است. شما امیرکبیر هستید.' },
     { icon: 'coins', title: 'خزانهٔ تهی', text: 'دولت کسری بزرگی دارد. بازار درآمد می‌آورد، کشتزار غله می‌دهد، انبار آذوقه نگه می‌دارد و سربازخانه سپاه می‌سازد.' },
     { icon: 'flag', title: 'خراسان در شورش', text: 'حسن‌خان سالار مشهد را در دست دارد و برخی خان‌های خراسان با اویند. راه تهران تا مشهد دراز است.' },
-    { icon: 'map', title: 'کار تو', text: `${n(MAX_TURNS)} ماه فرصت داری: خزانه را سامان بده، سپاه بساز و آذوقه‌اش را برسان، و مشهد را پس بگیر؛ با نبرد، با محاصره یا با دل مردم.` },
+    { icon: 'map', title: 'کار شما', text: `${n(MAX_TURNS)} ماه فرصت دارید: خزانه را سامان دهید، سپاه بسازید و آذوقه‌اش را برسانید، و مشهد را پس بگیرید؛ با نبرد، با محاصره یا با دل مردم.` },
   ];
 };
 const DIFF_FA = id => (DIFFS().find(d => d.id === id) || {}).fa || '';
@@ -156,27 +155,27 @@ export function showEnd() {
     timeout: { icon: 'hourglass', title: 'فرصت به سر رسید', tone: 'warn' },
   }[o.result] || { icon: 'scroll', title: 'پایان', tone: 'info' };
   const held = arr(s.cities).filter(c => c.owner === 'gov').length;
-  const reforms = Object.keys(s.reforms || {}).filter(k => s.reforms[k]).length;
-  const stats = arr(o.stats).length ? arr(o.stats).map(x => [x.fa || x.label, x.value != null ? (typeof x.value === 'number' ? n(x.value) : x.value) : '']) : [
-    ['ماه‌ها', `${n(Math.min(s.turn || 0, maxTurns()))} از ${n(maxTurns())}`],
-    ['اعتماد شاه', n(s.trust)],
-    ['شهرهای دولت', n(held)],
-    ['اصلاحات', n(reforms)],
-    ['خزانه', `${n(s.gold)} تومان`],
-  ];
-  if (o.score != null && !arr(o.stats).length) stats.push(['امتیاز', n(o.score)]);
-  // after victory the player may keep building in peace (sim: game.continuePeace(), when it exists)
+  const pr = sim('prosperity');
+  // four facts at most, «آبادانی» first; the epilogue scrolls in its own box so the screen fits 800x360
+  const stats = [];
+  if (pr && pr.score != null) stats.push(['آبادانی', `${pr.label ? pr.label + ' · ' : ''}${n(pr.score)} از ${n(pr.max || 100)}`, Math.max(0, Math.min(1, pr.score / (pr.max || 100)))]);
+  stats.push(['ماه‌ها', `${n(Math.min(s.turn || 0, maxTurns()))} از ${n(maxTurns())}`]);
+  stats.push(['اعتماد شاه', n(s.trust)]);
+  stats.push(o.score != null ? ['امتیاز', n(o.score)] : ['شهرهای دولت', n(held)]);
+  const epi = [o.rankText, ...arr([].concat(o.epilogue || o.text || []))].filter(Boolean);
+  // after victory the player may keep building in peace (sim: game.continuePeace())
   const peace = o.result === 'victory' && app.game && typeof app.game.continuePeace === 'function';
   const html = `<div class="illum"></div><div class="body end">
-      <div class="medal big tone-${R.tone}">${ic(R.icon)}</div>
-      <h1>${esc(o.title || R.title)}</h1>
-      ${o.rankFa || o.rank ? `<p class="rank">${esc(o.rankFa || o.rank)}</p>` : ''}${o.rankText ? `<p class="epi">${esc(o.rankText)}</p>` : ''}
-      ${(o.epilogue || o.text) ? arr([].concat(o.epilogue || o.text)).map(p => `<p class="epi">${esc(p)}</p>`).join('') : ''}
-      <dl class="stats">${stats.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-      ${o.result === 'victory' ? prosperityHtml(true) : ''}
+      <header class="ehead"><div class="medal big tone-${R.tone}">${ic(R.icon)}</div>
+        <div><h1>${esc(o.title || R.title)}</h1>${o.rankFa || o.rank ? `<p class="rank">${esc(o.rankFa || o.rank)}</p>` : ''}</div></header>
+      <div class="ecols">
+        <dl class="stats">${stats.slice(0, 4).map(([k, v, f]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd>${f != null ? meter(f, 'good') : ''}</div>`).join('')}</dl>
+        ${epi.length ? `<div class="epibox">${epi.map(p => `<p class="epi">${esc(p)}</p>`).join('')}</div>` : ''}
+      </div>
     </div>
-    <div class="actions">${peace ? `<button type="button" class="seal" data-a="peace">${ic('sun')}<span>ادامه در صلح</span></button>` : ''}
-      <button type="button" class="${peace ? 'ghost' : 'seal'}" data-a="again">${ic('restart')}<span>بازی دوباره</span></button>
+    <div class="actions">${peace
+      ? `<button type="button" class="seal" data-a="peace">${ic('sun')}<span>ادامه در صلح</span></button>`
+      : `<button type="button" class="seal" data-a="again">${ic('restart')}<span>بازی دوباره</span></button>`}
       <button type="button" class="ghost" data-a="menu">${ic('home')}<span>منو</span></button></div>`;
   sfx(o.result === 'victory' ? 'taken' : 'bad');
   sheet({
@@ -187,7 +186,7 @@ export function showEnd() {
         let r = null; try { r = app.game.continuePeace(); } catch (err) { console.warn('[ui] continuePeace', err); }
         if (r && r.ok === false) { toast(r.reason || 'اکنون ممکن نیست.', 'warn'); return; }
         api.close(); sfx('confirm'); app.emit('state');
-        toast('کشور در صلح است؛ هر چه بخواهی بساز.', 'good', 4200);
+        toast('کشور در صلح است؛ هر چه بخواهید بسازید.', 'good', 4200);
       } else if (b.dataset.a === 'again') { api.close(); app.clearSave(); diffSheetFromEnd(s.difficulty); }
       else if (b.dataset.a === 'menu') { api.close(); app.clearSave(); app.toMenu(); }
     },

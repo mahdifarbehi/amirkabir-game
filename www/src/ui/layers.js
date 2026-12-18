@@ -120,7 +120,7 @@ function doClose(id, silent) {
 export function closeSheet(id, silent) { removeLayer('sheet:' + id); doClose(id, silent); }
 export function sheetOpen(id) { return !!sheetLayer.querySelector(`[data-sheet="${id}"]`); }
 
-export function confirmSheet({ title, text, ok, cancel = 'نه، بمان', tone = '', onOk }) {
+export function confirmSheet({ title, text, ok, cancel = 'نه، بماند', tone = '', onOk }) {
   return sheet({
     id: 'confirm', cls: 'confirm ' + tone,
     html: `<div class="head"><h2>${esc(title)}</h2></div><div class="body"><p>${esc(text)}</p></div>

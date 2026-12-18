@@ -111,12 +111,12 @@ function showBreakdown(k, anchor) {
       ${cap ? `<p>جای انبارها: ${n(cap)} خروار</p>${meter(g / cap, g / cap > 0.95 ? 'warn' : '')}` : ''}
       ${fmtLines(lines, 'grain')}
       <div class="tot"><span>هر ماه</span>${sn(e.grainNet)}</div>
-      ${cap && g >= cap * 0.95 && e.grainNet > 0 ? `<p class="warn">${ic('warn')} انبارها پُرند و غلهٔ اضافه هدر می‌رود. انبار غله بساز یا ارتقا بده.</p>` : ''}
+      ${cap && g >= cap * 0.95 && e.grainNet > 0 ? `<p class="warn">${ic('warn')} انبارها پُرند و غلهٔ اضافه هدر می‌رود. انبار غله بسازید یا ارتقا دهید.</p>` : ''}
       ${e.grainNet < 0 ? `<p class="warn">${ic('warn')} غله هر ماه کم می‌شود. کشتزار بیشتر غله می‌دهد.</p>` : ''}
       <p class="mute">${seasonLine(s.date && s.date.m)}</p>`;
   } else if (k === 'army') {
     const armies = arr(s.armies).filter(a => a.side === 'gov');
-    h = `<h3>${ic('army')} سپاه دولت</h3>` + (armies.length ? `<ul class="lines">${armies.map(a => `<li><span>${esc(a.name || 'سپاه')} · ${esc(cityFa(a.at))}</span><b>${n((a.inf || 0) + (a.cav || 0))} نفر${a.art ? ' · ' + n(a.art) + ' توپ' : ''}</b></li>`).join('')}</ul>` : '<p class="mute">هنوز سپاهی نداریم. در سربازخانهٔ تهران سرباز بگیر.</p>')
+    h = `<h3>${ic('army')} سپاه دولت</h3>` + (armies.length ? `<ul class="lines">${armies.map(a => `<li><span>${esc(a.name || 'سپاه')} · ${esc(cityFa(a.at))}</span><b>${n((a.inf || 0) + (a.cav || 0))} نفر${a.art ? ' · ' + n(a.art) + ' توپ' : ''}</b></li>`).join('')}</ul>` : '<p class="mute">هنوز سپاهی نداریم. در سربازخانهٔ تهران سرباز بگیرید.</p>')
       + `<button type="button" class="link" data-go="armies">${ic('army')} فهرست سپاه</button>`;
   } else if (k === 'trust') {
     const t = Math.round(+s.trust || 0), tt = trustTone(t);
@@ -185,7 +185,7 @@ function renderNav() {
   const nx = bottom.querySelector('.next');
   const bt = !app.busy && !s.over && battlePending();
   const why = app.busy ? 'ماه در حال گذر است.' : s.over ? 'این بازی به پایان رسیده است.'
-    : bt ? `نخست نبرد ${bt.at ? cityFa(bt.at) : 'پیش رو'} را به پایان ببر؛ «نقشهٔ نبرد» باز شد.` : '';
+    : bt ? `نخست نبرد ${bt.at ? cityFa(bt.at) : 'پیش رو'} را به پایان ببرید؛ «نقشهٔ نبرد» باز شد.` : '';
   if (why) { nx.setAttribute('aria-disabled', 'true'); nx.dataset.why = why; } else { nx.removeAttribute('aria-disabled'); delete nx.dataset.why; }
   const adv = arr(sim('advice'));
   const dots = {

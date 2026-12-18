@@ -106,9 +106,13 @@ const mTone = m => (m >= 60 ? 'good' : m >= 30 ? 'warn' : 'bad');
 const mWord = m => (m >= 60 ? 'استوار' : m >= 30 ? 'لرزان' : 'در آستانهٔ شکست');
 // the sim gives walls as a strength factor (1 = none; a town's walls 2-3, less as our guns breach them)
 const wallsFa = w => (!(+w > 1.05) ? '' : w < 1.75 ? 'باروی رخنه‌خورده' : w < 2.25 ? 'باروی سست' : w < 2.75 ? 'باروی محکم' : 'باروی بسیار محکم');
-// the matchups of the sim's order table, in a few words (the full sentence is the sim's desc)
-const SHORT = { push: 'کارساز برابر توپ', flank: 'کارساز برابر پیاده و توپ', guns: 'کارساز برابر سنگر', hold: 'کارساز برابر پیاده و سواره' };
 const firstClause = t => String(t || '').split(/[؛.]/)[0].trim();
+// what an order beats, in a few words, read from the sim's own sentence so it cannot go stale
+// («... در برابر توپ کارساز است ...» -> «کارساز برابر توپ»); else the sentence's first clause
+function shortOf(desc) {
+  const m = String(desc || '').match(/در برابر\s+([^؛.]+?)\s+کارساز/);
+  return m ? `کارساز برابر ${m[1].trim()}` : firstClause(desc);
+}
 let help = false;             // «؟»: show every order's full description
 let status = null;            // { html, tone } shown instead of the scout for a moment
 let statusTimer = 0;
@@ -173,7 +177,7 @@ function render() {
     <small>${result ? esc(KIND_FA[b.kind] || '') : `دور ${n(Math.min(b.round || 1, rounds))} از ${n(rounds)} · ${esc(KIND_FA[b.kind] || '')}${wf ? ` · ${wf}` : ''}`}</small></span>
     ${result ? '' : `<button type="button" class="qhelp${help ? ' on' : ''}" data-a="help" aria-pressed="${help}" aria-label="شرح فرمان‌ها">؟</button>
       <button type="button" class="hbtn" data-order="auto"${auto.ok === false ? ` aria-disabled="true" data-why="${esc(auto.reason || 'اکنون ممکن نیست.')}"` : ''}>${ic('seal')}<span>به سردار بسپار</span></button>`}
-    <button type="button" class="x" data-a="min" aria-label="کنار بگذار؛ نبرد می‌ماند">${ic('close')}</button>`;
+    <button type="button" class="x" data-a="min" aria-label="کنار بگذارید؛ نبرد می‌ماند">${ic('close')}</button>`;
   if (result) { const fresh = !body.querySelector('.bresult'); body.innerHTML = resultHtml(); if (fresh) body.scrollTop = 0; return; }
   if (!startMorale || startMorale.id !== b.id) startMorale = { id: b.id, ours: b.ours ? +b.ours.morale : null, theirs: b.theirs ? +b.theirs.morale : null };
   const main = orders.filter(o => o.id !== 'withdraw' && o.id !== 'auto');
@@ -183,7 +187,7 @@ function render() {
     const off = o.ok === false;
     const tone = OUT_TONE[o.outlook] || 'info';
     const rec = b.recommend === o.id && !off;
-    const line = off ? (o.reason || '') : help ? (o.desc || '') : (SHORT[o.id] || firstClause(o.desc));
+    const line = off ? (o.reason || '') : help ? (o.desc || '') : shortOf(o.desc);
     return `<button type="button" class="order out-${tone}${rec ? ' rec' : ''}" data-order="${esc(o.id)}"${dis(o)}>
       <span class="ol"><b>${esc(o.label || ORDER_FA[o.id] || o.id)}</b>${o.outlook && !off ? `<i>${OUT_FA[o.outlook] || ''}</i>` : ''}</span>
       <small>${esc(line)}</small>${rec ? '<em>پیشنهاد سردار</em>' : ''}</button>`;

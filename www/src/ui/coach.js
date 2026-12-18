@@ -9,20 +9,20 @@ let bubble, ctx, done = new Set(), startTurn = null, raf = 0, target = null;
 
 // Short words (two lines at most), each step anchored beside the control it names.
 const STEPS = [
-  { id: 'select', text: 'از تهران آغاز کنیم: تهران را روی نقشه یا در «شهرها» بزن.',
+  { id: 'select', text: 'از تهران آغاز کنیم: تهران را روی نقشه یا در «شهرها» بزنید.',
     anchor: ['.ui-panel .city-row[data-id="tehran"]', '[data-coach="nav-cities"]'],
     done: () => app.sel && app.sel.type === 'city' && app.sel.id === 'tehran' },
-  { id: 'build', text: 'بازار خزانه را پر می‌کند. مُهرِ کنار «بازار» را بزن.',
+  { id: 'build', text: 'بازار خزانه را پر می‌کند. مُهرِ کنار «بازار» را بزنید.',
     anchor: ['[data-coach="build-bazaar"]', '[data-coach="nav-cities"]'],
     done: () => { const c = st() && st().cities.tehran; return !!(c && c.build); } },
-  { id: 'recruit', text: 'یک دسته پیاده بگیر؛ ماه بعد آماده‌اند.',
+  { id: 'recruit', text: 'یک دسته پیاده بگیرید؛ ماه بعد آماده‌اند.',
     anchor: ['[data-coach="recruit-inf"]', '[data-coach="nav-cities"]'],
     when: () => can({ t: 'recruit', city: 'tehran', u: 'inf' }).ok, skip: true,
     done: () => { const c = st() && st().cities.tehran; return !!(c && arr(c.queue).length); } },
-  { id: 'next', text: 'کار این ماه بس است. «ماه بعد» را بزن.',
+  { id: 'next', text: 'کار این ماه بس است. «ماه بعد» را بزنید.',
     anchor: ['[data-coach="next"]'],
     done: () => startTurn != null && st() && st().turn > startTurn },
-  { id: 'move', text: 'سپاه را برگزین، «حرکت» را بزن و مقصد را انتخاب کن.',
+  { id: 'move', text: 'سپاه را برگزینید، «حرکت» را بزنید و مقصد را نشان دهید.',
     anchor: ['.ui-panel .rowbtn[data-a="pick"]', '[data-coach="move"]', '.ui-panel .army-row', '[data-coach="nav-armies"]'],
     when: () => st() && arr(st().armies).some(a => a.side === 'gov'),
     done: () => false },
@@ -122,11 +122,11 @@ export function update() {
     bubble.dataset.step = step.id;
     // one small close: it skips this step (the whole coach is switched off in the settings)
     bubble.innerHTML = `<b class="n">${'۱۲۳۴۵۶'[i]}</b><p>${esc(step.text)}</p>
-      <button type="button" class="x" data-a="skip" aria-label="فهمیدم، این راهنما را ببند" title="فهمیدم">${ic('close')}</button><i class="arrow"></i>`;
+      <button type="button" class="x" data-a="skip" aria-label="فهمیدم، این راهنما بسته شود" title="فهمیدم">${ic('close')}</button><i class="arrow"></i>`;
   }
   bubble.hidden = false;
   const W = innerWidth, H = innerHeight, Z = band();
-  const bw = Math.min(260, W - 16); bubble.style.width = bw + 'px';
+  const bw = Math.min(240, W - 16); bubble.style.width = bw + 'px';
   const bh = bubble.offsetHeight;
   const P = document.querySelector('.ui-panel:not([hidden])');
   const pr = P ? P.getBoundingClientRect() : null;
@@ -146,14 +146,18 @@ export function update() {
     if (inPanel && landscape && pr && pr.left > bw + 20) {
       cands.push({ k: 'side', x: pr.left - bw - 12, y: clampY(r.top + r.height / 2 - bh / 2) });
     } else if (inBar) {
-      cands.push({ k: 'above', x: clampX(r.left + r.width / 2 - bw / 2), y: Z.b - bh });
+      // hug the bottom bar right above the control, its edge in line with the control's (a corner, not the map's centre)
+      const barTop = a.closest('.ui-bottom').getBoundingClientRect().top;
+      const rtlX = r.right - bw;
+      const x = Math.max(8, Math.min(W - bw - 8, rtlX < 8 ? r.left : rtlX));
+      cands.push({ k: 'above', x, y: barTop - bh - 9, bar: true });
     } else {
       const cx = clampX(r.left + r.width / 2 - bw / 2);
       cands.push({ k: 'below', x: cx, y: r.bottom + 10 }, { k: 'above', x: cx, y: r.top - bh - 10 },
         { k: 'side', x: r.left - bw - 12, y: clampY(r.top + r.height / 2 - bh / 2) }, { k: 'side-r', x: r.right + 12, y: clampY(r.top + r.height / 2 - bh / 2) });
     }
-    const fits = c => c.y >= Z.t - 0.5 && c.y + bh <= Z.b + 0.5 && c.x >= 4 && c.x + bw <= W - 4 && !meets(c.x, c.y, bw, bh, r)
-      && !(pr && !inPanel && meets(c.x, c.y, bw, bh, pr));
+    const fits = c => c.bar || (c.y >= Z.t - 0.5 && c.y + bh <= Z.b + 0.5 && c.x >= 4 && c.x + bw <= W - 4 && !meets(c.x, c.y, bw, bh, r)
+      && !(pr && !inPanel && meets(c.x, c.y, bw, bh, pr)));
     pos = cands.find(c => fits(c) && !meets(c.x, c.y, bw, bh, cr)) || cands.find(fits) || { ...cands[0], y: clampY(cands[0].y) };
     if (pos.k === 'side' || pos.k === 'side-r') bubble.style.setProperty('--ay', Math.max(12, Math.min(bh - 12, r.top + r.height / 2 - pos.y)) + 'px');
     else bubble.style.setProperty('--ax', Math.max(14, Math.min(bw - 14, r.left + r.width / 2 - pos.x)) + 'px');

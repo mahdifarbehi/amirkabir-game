@@ -76,7 +76,7 @@ function render(resetScroll) {
       t = { icon: ic(icn), title, sub: '' };
       h = { court: courtView, cities: citiesView, armies: armiesView, reforms: reformsView, settings: settingsView }[mode.tab]();
     } else if (mode.kind === 'pick') {
-      t = { icon: ic('move'), title: 'مقصد را برگزین', sub: (st().armies[mode.army] || {}).name || '' };
+      t = { icon: ic('move'), title: 'مقصد را برگزینید', sub: (st().armies[mode.army] || {}).name || '' };
       h = pickView(mode.army);
     } else if (mode.type === 'city') {
       t = placeTitle('city', mode.id);
@@ -125,11 +125,12 @@ function courtView() {
   const o = sim('objective');
   const adv = arr(sim('advice'));
   const city = objectiveCity(o);
-  const objH = o ? `<section class="sec objective"><h3>${ic('flag')} هدف کنونی</h3>
-      <p class="otitle"><b>${esc(o.title || '')}</b></p>${meter(+o.progress || 0, 'gold')}
-      ${o.why ? `<p>${esc(o.why)}</p>` : ''}
+  // the tab already says «اکنون»: no section title; objective, its one-sentence reason and the ready actions first
+  const objH = o ? `<section class="sec objective">
+      <p class="otitle">${ic('flag')}<b>${esc(o.title || '')}</b>${meter(+o.progress || 0, 'gold')}</p>
+      ${o.why ? `<p class="owhy">${esc(o.why)}</p>` : ''}
+      ${suggestHtml(o, 4, false)}
       ${arr(o.blockers).length ? `<ul class="blockers">${arr(o.blockers).map(b => `<li>${ic('dot')}<span>${esc(b)}</span></li>`).join('')}</ul>` : ''}
-      ${suggestHtml(o)}
       ${city ? `<button type="button" class="link" data-a="show-city" data-city="${esc(city)}">${ic('eye')}<span>نشانم بده</span></button>` : ''}
     </section>` : '';
   const pr = prosperityHtml();
@@ -138,11 +139,17 @@ function courtView() {
   const idleH = idle.length ? `<section class="sec"><h3>${ic('hourglass')} کارهای این ماه</h3>${idle.map(id => `<button type="button" class="rowbtn" data-a="sel" data-type="city" data-id="${esc(id)}">${ic('city')}<span><b>${esc(cityFa(id))}</b><small>ساختمانی در دست ساخت ندارد و خزانه بس است.</small></span>${ic('back', 'chev')}</button>`).join('')}</section>` : '';
   return tabs + objH + steps + pr + idleH + `<section class="sec"><h3>${ic('scroll')} نظر مشاوران</h3>${adv.length ? adv.map(letter).join('') : '<p class="empty">مشاوران فعلاً نگرانی تازه‌ای ندارند.</p>'}</section>`;
 }
-// ready one-tap actions toward the objective (sim: objective().suggest [{label, action}])
-export function suggestHtml(o, max = 3) {
-  const list = arr(o && o.suggest).filter(x => x && x.action);
+// ready one-tap actions toward the objective (sim: objective().suggest [{label, action, meanwhile?}]):
+// the main step's actions as full seals, «در این میان» works as two small tiles side by side
+const MEANWHILE = /^\s*در این میان\s*[:：]\s*/;
+export function suggestHtml(o, max = 3, head = true) {
+  const list = arr(o && o.suggest).filter(x => x && x.action).slice(0, max);
   if (!list.length) return '';
-  return `<div class="suggest"><h4>${ic('target')} همین حالا می‌شود</h4>${list.slice(0, max).map(x => remedyBtn(x.action, x.label)).join('')}</div>`;
+  const side = x => x.meanwhile || MEANWHILE.test(x.label || '');
+  const main = list.filter(x => !side(x)), mean = list.filter(side);
+  const tile = x => remedyBtn(x.action, String(x.label || '').replace(MEANWHILE, ''), 'mw', 'در این میان');
+  return `<div class="suggest">${head ? `<h4>${ic('target')} همین حالا می‌شود</h4>` : ''}${main.map(x => remedyBtn(x.action, x.label)).join('')}
+    ${mean.length ? `<div class="mws">${mean.map(tile).join('')}</div>` : ''}</div>`;
 }
 // آبادانی: the realm's prosperity (sim: game.prosperity(); shown only when the sim offers it)
 export function prosperityHtml(big) {
@@ -187,7 +194,7 @@ function citiesView() {
 function armiesView() {
   const s = st();
   const ours = arr(s.armies).filter(a => a.side === 'gov');
-  if (!ours.length) return `<p class="empty">${ic('army')} هنوز سپاهی نداریم.<br>در سربازخانهٔ تهران سرباز بگیر؛ ماه بعد آماده می‌شوند.</p>
+  if (!ours.length) return `<p class="empty">${ic('army')} هنوز سپاهی نداریم.<br>در سربازخانهٔ تهران سرباز بگیرید؛ ماه بعد آماده می‌شوند.</p>
     <button type="button" class="seal small" data-a="sel" data-type="city" data-id="tehran">${ic('city')}<span>سربازخانهٔ تهران</span></button>`;
   return ours.map(a => {
     const men = (a.inf || 0) + (a.cav || 0);
@@ -195,7 +202,7 @@ function armiesView() {
     return `<button type="button" class="rowbtn army-row" data-a="sel" data-type="army" data-id="${esc(a.id)}">${banner('gov')}
       <span><b>${esc(a.name || 'سپاه')}</b><small>${n(men)} نفر${a.art ? ` · ${n(a.art)} توپ` : ''} · ${order}</small>
       <small class="${a.supplied === false ? 'tone-bad' : 'tone-good'}">${a.supplied === false ? 'آذوقه نمی‌رسد' : 'آذوقه می‌رسد'}</small></span>${ic('back', 'chev')}</button>`;
-  }).join('') + `<p class="mute">برای حرکت، سپاه را برگزین و «حرکت» را بزن.</p>`;
+  }).join('') + `<p class="mute">برای حرکت، سپاه را برگزینید و «حرکت» را بزنید.</p>`;
 }
 
 let reformsData = null;
@@ -251,7 +258,7 @@ function pickView(armyId) {
     const p = sim('path', armyId, c.id);
     return { c, p, t: p && p.turns != null ? p.turns : 99 };
   }).sort((x, y) => x.t - y.t);
-  return `<p class="lead">${ic('map')} شهری را روی نقشه لمس کن، یا از این فهرست برگزین. پیش از فرمان، پیش‌بینی را می‌بینی.</p>
+  return `<p class="lead">${ic('map')} شهری را روی نقشه لمس کنید یا از این فهرست برگزینید؛ پیش از فرمان، پیش‌بینی را می‌بینید.</p>
     ${rows.map(({ c, p, t }) => {
       const side = s.cities[c.id] ? s.cities[c.id].owner : c.owner;
       const reach = p && p.path ? (t < 99 ? `${monthsFa(Math.max(1, t))} راه` : '') : 'راهی نیست';
@@ -305,7 +312,7 @@ function splitSheet(armyId) {
     <div class="body"><p class="mute">دستهٔ تازه در همین شهر می‌ماند و می‌شود جداگانه فرمانش داد.</p>
     ${['inf', 'cav', 'art'].filter(u => a[u]).map(u => `<div class="stepper">${ic(u)}<span>${esc(D.UNITS[u].short)}</span>
       <button type="button" data-a="dec" data-u="${u}" aria-label="کمتر">${ic('minus')}</button><b>${n(take[u])}</b><button type="button" data-a="inc" data-u="${u}" aria-label="بیشتر">${ic('plus')}</button><small>از ${n(a[u])}</small></div>`).join('')}
-    </div><div class="actions">${btn(`${ic('seal')}<span>جدا کن</span>`, 'data-a="do-split"', 'seal', take.inf + take.cav + take.art > 0 ? '' : 'چیزی برای جدا کردن برنگزیده‌ای.')}<button type="button" class="ghost" data-a="close-sheet">انصراف</button></div>`;
+    </div><div class="actions">${btn(`${ic('seal')}<span>جدا کن</span>`, 'data-a="do-split"', 'seal', take.inf + take.cav + take.art > 0 ? '' : 'چیزی برای جدا کردن برنگزیده‌اید.')}<button type="button" class="ghost" data-a="close-sheet">انصراف</button></div>`;
   const sh = sheet({
     id: 'split', cls: 'split', html: draw(),
     onClick: (e, el, api) => {
@@ -423,7 +430,7 @@ function onClick(e) {
     }
     case 'tomenu': sfx('tap'); close(); app.toMenu(); break;
     case 'restart':
-      confirmSheet({ title: 'شروع دوباره؟', text: 'این بازی کنار گذاشته می‌شود و از آبان ۱۲۲۷ آغاز می‌کنی.', ok: 'از نو', onOk: () => { const s = st(); close(); app.clearSave(); app.newGame({ difficulty: (s && s.difficulty) || 'normal' }); } });
+      confirmSheet({ title: 'شروع دوباره؟', text: 'این بازی کنار گذاشته می‌شود و از آبان ۱۲۲۷ آغاز می‌کنید.', ok: 'از نو', onOk: () => { const s = st(); close(); app.clearSave(); app.newGame({ difficulty: (s && s.difficulty) || 'normal' }); } });
       break;
     default: break;
   }

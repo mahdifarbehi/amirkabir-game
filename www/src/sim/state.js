@@ -7,7 +7,7 @@ export const STATE_VERSION = 1;
 
 // bazaar, farm, granary, barracks at the start
 const START_B = {
-  tehran: [1, 1, 1, 2], semnan: [0, 1, 0, 0], damghan: [0, 1, 0, 0], shahrud: [0, 1, 0, 0], astarabad: [0, 2, 1, 0],
+  tehran: [1, 1, 2, 2], semnan: [0, 1, 0, 0], damghan: [0, 1, 0, 0], shahrud: [0, 1, 0, 0], astarabad: [0, 2, 1, 0],
   jajarm: [0, 1, 0, 0], bojnurd: [1, 1, 1, 1], quchan: [1, 1, 1, 0], sabzevar: [1, 1, 1, 0], nishapur: [1, 2, 1, 1],
   mashhad: [2, 1, 2, 2], torshiz: [0, 1, 0, 0], torbat: [1, 1, 0, 0],
 };
@@ -47,7 +47,7 @@ export function createState(opts = {}) {
   const d = DIFF[difficulty];
   const s = {
     v: STATE_VERSION, seed: seedOf(opts.seed ?? 1234), difficulty, turn: 1, date: { y: START.y, m: START.m },
-    gold: d.gold, grain: 700, trust: 70, over: null, battle: null, battleQueue: [], maxTurns: d.maxTurns,
+    gold: d.gold, grain: 1100, trust: 70, over: null, battle: null, battleQueue: [], maxTurns: d.maxTurns,
     cities: {}, roads: {}, armies: {}, khans: {}, reforms: {}, flags: { trustAcc: 0 }, log: [],
     // additive (see DESIGN.md "Sim API additions")
     rng: 0, nextId: 1, decision: null, ai: { plan: null, lastPlan: 0, fieldId: null }, seen: {},

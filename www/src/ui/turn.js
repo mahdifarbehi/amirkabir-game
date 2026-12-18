@@ -110,7 +110,7 @@ function showLetters(reps) {
   current = reps; opened = new Set(); acted = new Set(); failed = new Map();
   const s = st();
   if (battleOpen()) minimizeBattle();              // never two sheets at once: letters first, then the battle
-  hint = coachWants('read') ? `<p class="lhint">${ic('eye')}<span>عریضه را بزن تا جایش را ببینی.</span></p>` : '';
+  hint = coachWants('read') ? `<p class="lhint">${ic('eye')}<span>عریضه را بزنید تا جایش را ببینید.</span></p>` : '';
   stack.innerHTML = `<div class="lhead"><span>${ic('scroll')}<b>عریضه‌های ${esc(dateFa(s && s.date))}</b></span>
     <button type="button" class="seal small" data-a="read" data-coach="read">${ic('check')}<span>خواندم</span></button></div>
     <div class="lbody"></div>`;
@@ -165,7 +165,7 @@ export function showDecision() {
   const adv = ADVISOR[dec.who] || { fa: '', icon: 'scroll' };
   const html = `<div class="illum"></div><div class="head"><span class="medal">${ic(adv.icon)}</span><div><small>${esc(adv.fa)}</small><h2>${esc(dec.title || 'تصمیم')}</h2></div>
     ${dec.final ? '' : '<button type="button" class="ghost later" data-a="later">بعداً</button>'}</div>
-    <div class="body"><p class="dtext">${esc(dec.text || '')}${dec.detail ? ` <button type="button" class="more-btn" data-a="dmore">بیشتر بخوان</button>` : ''}</p>
+    <div class="body"><p class="dtext">${esc(dec.text || '')}${dec.detail ? ` <button type="button" class="more-btn" data-a="dmore">بیشتر بخوانید</button>` : ''}</p>
     ${dec.source ? `<p class="src">${ic('scroll')}${esc(dec.source)}</p>` : dec.history === 'abstraction' ? '<p class="src">این رویداد ساده‌سازی بازی است، نه تاریخ ثبت‌شده.</p>' : ''}
     <div class="opts">${arr(dec.options).map(o => `<div class="opt ${o.ok === false ? 'off' : ''}">
       <b>${esc(o.label || '')}</b>

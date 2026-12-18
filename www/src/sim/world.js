@@ -106,7 +106,7 @@ export function capture(s, ctx, id, how) {
   st.support = 0;
   if (how === 'assault') { st.b.bazaar = Math.max(0, st.b.bazaar - 1); s.stats.bloody++; } else s.stats.bloodless++;
   // a besieged town's granary is eaten bare and burnt: an army beyond it needs a new depot or caravanserais
-  if (['assault', 'surrender', 'terms', 'inside'].includes(how) && id !== 'mashhad') { st.b.granary = 0; st.stores = 0; }
+  if (['assault', 'surrender', 'terms', 'inside'].includes(how) && id !== 'mashhad') { st.b.granary = 0; }
   s.stats.captured.push({ city: id, how, turn: s.turn });
   // the defenders: garrisons are gone; a field army inside tries to get away
   for (const a of armiesAt(s, id)) {

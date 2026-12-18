@@ -73,7 +73,7 @@ export const ROADS = [
 
 // The four buildings. One job each. Levels 0..3 (a tier-1 town tops out at level 2).
 export const BUILDINGS = {
-  bazaar:   { fa:'بازار',      job:'درآمد خزانه',        cost:[300, 550, 900], turns:[1, 2, 2] },
+  bazaar:   { fa:'بازار',      job:'درآمد خزانه',        cost:[300, 550, 900], turns:[1, 1, 2] },
   farm:     { fa:'کشتزار و قنات', job:'تولید غله',        cost:[200, 400, 700], turns:[1, 2, 2] },
   granary:  { fa:'انبار غله',   job:'نگهداری غله و رساندن آذوقه به سپاه', cost:[200, 400, 650], turns:[1, 1, 2] },
   barracks: { fa:'سربازخانه',   job:'گرفتن سرباز',        cost:[300, 600, 950], turns:[1, 2, 2] },

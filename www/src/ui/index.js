@@ -83,7 +83,7 @@ export function initUI(r) {
   setBackFallback(() => {
     if (screen !== 'game' || !app.game) return false;
     if (app.cityView) { app.closeCity(); return true; }
-    confirmSheet({ title: 'بازگشت به منو؟', text: 'بازی ذخیره می‌شود و هر وقت بخواهی از همین‌جا ادامه می‌دهی.', ok: 'ذخیره و منو', cancel: 'ادامهٔ بازی', onOk: () => app.toMenu() });
+    confirmSheet({ title: 'بازگشت به منو؟', text: 'بازی ذخیره می‌شود و هر وقت بخواهید از همین‌جا ادامه می‌دهید.', ok: 'ذخیره و منو', cancel: 'ادامهٔ بازی', onOk: () => app.toMenu() });
     return true;
   });
 
@@ -122,7 +122,7 @@ function endTurn() {
 function pickBar(on, army) {
   document.documentElement.classList.toggle('ui-picking', !!on);
   if (!on) { pickbar.hidden = true; removeLayer('pick'); return; }
-  pickbar.innerHTML = `${ic('move')}<span>مقصد ${esc((army && army.name) || 'سپاه')} را روی نقشه لمس کن</span><button type="button" class="ghost small">${ic('close')}<span>انصراف</span></button>`;
+  pickbar.innerHTML = `${ic('move')}<span>مقصد ${esc((army && army.name) || 'سپاه')} را روی نقشه لمس کنید</span><button type="button" class="ghost small">${ic('close')}<span>انصراف</span></button>`;
   pickbar.hidden = false;
   pushLayer('pick', () => app.endPick());
 }
@@ -143,6 +143,8 @@ function deltaFloat(d) {
 // ---------------- insets: tell the scenes what part of the screen the ui covers ----------------
 let lastIns = '';
 function layout() {
+  // one «بازگشت به نقشه» at a time: the panel header's when the panel is open, else this small floating one
+  if (cityBack) cityBack.hidden = screen !== 'game' || !app.cityView || panel.isOpen();
   const W = innerWidth, H = innerHeight;
   const portrait = H > W;
   root.classList.toggle('portrait', portrait);
