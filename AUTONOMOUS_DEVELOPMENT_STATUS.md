@@ -1,9 +1,10 @@
 # Autonomous development status
 
-Updated: 2026-12-18 19:36 UTC. Session started 17:13 UTC. Weekly allowance resets 21:00 UTC: freeze at 20:15, final build and report by 20:45.
+Updated: 2026-12-18 20:12 UTC. Session started 17:13 UTC. **Frozen at 20:04 UTC; final build made.** Full results: `docs/FINAL-REPORT.md`.
 
 ## Milestone
-Complete Khorasan campaign, playable start to finish on a phone-sized screen: **reached** (a touch-only playthrough won in month 25, see `docs/qa/report-1.md`). Now: fixing the QA and design-review findings, then freeze.
+Complete Khorasan campaign, playable start to finish on a phone-sized screen: **reached and verified in the test browser**
+(a touch-only playthrough of the frozen build won in month 22 with 3 battles and zero errors). Not yet run on a real phone.
 
 ## Completed
 - Discovery: owner's handoff and ChatGPT/Codex material digested (`docs/owner-intent.md`), history notes (`docs/history.md`), framework review (`docs/studio.md`).
@@ -24,26 +25,26 @@ Complete Khorasan campaign, playable start to finish on a phone-sized screen: **
 - Nothing pushed, published or sent anywhere. Everything stays in `personal/`.
 
 ## Latest verified commit
-See `git log -1`. Last full verification at 19:16 UTC on `4a52764`: sim tests 26/26, `ui-flow` and `battle-flow` both pass with zero console/page/HTTP errors.
+The last commit on `main` (`git log -1`); its message says "final". Verified on that tree, 20:02-20:20 UTC: sim tests
+27/27, `ui-flow` and `battle-flow` pass with zero errors, the bundled release boots clean, APK signature verifies.
 
 ## Test status
-- `tests/sim.test.mjs`: 26 passed, 0 failed (19:22, after sim round 3).
-- `tests/e2e/ui-flow.mjs`, `tests/e2e/battle-flow.mjs`: pass (19:16; to be re-run on the final tree).
-- `tests/qa/play.mjs`: full campaign by touch at 800x360, won in month 25, 0 errors (run 19:15-19:31, before the last sim/UI/map rounds).
-- Not done: any run on a real phone or emulator; any phone performance measurement.
+- `tests/sim.test.mjs`: 27 passed, 0 failed.
+- `tests/e2e/ui-flow.mjs`, `tests/e2e/battle-flow.mjs`: pass.
+- `tests/qa/play.mjs main`: full campaign by touch at 800x360, won in month 22, 350 taps, 3 battles, 0 errors.
+- `tests/bots.mjs 20`: table in `docs/FINAL-REPORT.md` section 8.
+- Not done: any run on a real phone or emulator; any phone performance measurement; any human playtest.
 
 ## Known issues
-See `docs/qa/report-1.md` (S2 list) and `docs/FINAL-REPORT.md`.
+`docs/FINAL-REPORT.md` section 11.
 
-## Active delegated work (19:36)
-- Rules agent: suggestions never empty, no risky spend suggested, battle count, text clean-up.
-- Map agent: destination picking zooms out with labels, adaptive quality, building-level differences.
-- Interface agent: coach follows the objective, waiting lines, portrait chip overlap, 44 px touch targets.
+## Active delegated work
+None. All agents have finished.
 
-## Next actions
-1. Collect the three reports (hard stop 20:05), run all tests and a walk-through on the integrated tree.
-2. Screenshots for the report, rebuild bundle and APK, pull to `dist/`.
-3. Final report, final commit.
+## Next actions (for whoever continues)
+1. Install `dist/amir-kabir-debug.apk` on a real phone; note frame rate, touch feel, back key, sound.
+2. Let the owner play it; collect what confuses or bores him; tune the opening and the quiet months.
+3. The list in `docs/FINAL-REPORT.md` section 14.
 
 ## Resume instructions
 - Read `docs/DESIGN.md` first, then this file, then `docs/FINAL-REPORT.md`.

@@ -57,23 +57,75 @@ prosperity score, free play in peace after victory, an almanac of places, people
 - The owner's "only controlled cities viewable" wish is implemented as a veil over towns you do not hold.
 
 ## 8. Gameplay and QA results
-RESULTS-PLACEHOLDER
+All runs were in the lab box, headless Chromium 156 with a software renderer. The code was frozen at 20:04 UTC (commit `207cbd6`); one line changed after that (the month count on the end screen), and the rules tests, both tap flows and the defeat endings were re-run on it at 20:09-20:14.
+
+**Verified (20:02-20:16 UTC, final tree)**
+- Both defeat endings reached and their screens tapped (`tests/qa/play.mjs defeat`: 4 of 4 checks, 0 errors; the months before the last one are set up through the debug hook).
+- Rules tests `tests/sim.test.mjs`: **27 passed, 0 failed** (includes: no player-facing string contains Latin letters; the goal's suggestion list is never empty; fuzz).
+- `tests/e2e/ui-flow.mjs`: pass. Six months by real taps at 800x360 touch, zero console, page or HTTP errors.
+- `tests/e2e/battle-flow.mjs`: pass. A field battle at Sabzevar by taps; all six battle controls visible at 800x360; letters and the battle sheet never on screen together.
+- The bundled release (`out/dist`, the exact files inside the APK) boots with a clean console at 800x360 and 1280x720; the goal popup shows its first suggestion without scrolling.
+- APK: builds, `apksigner verify` passes (v2 and v3), 8 files under `assets/www`, zero permissions.
+
+**Verified (19:45-20:05 UTC): full campaign by touch alone, `tests/qa/play.mjs main`**
+- Normal difficulty, 800x360 phone touch emulation: **victory in month 22**, rank «امیر نظام», score 95, prosperity 47 of 100, the Shah's trust 81.
+- 350 taps, 0 console or page errors, 27 of 27 interface checks passed, 0 steps through the debug hook.
+- 3 battles played (field battle at Sabzevar, the Mashhad garrison's sortie, Salar's ride at Mashhad), 7 decisions, 7 towns taken, then «ادامه در صلح», back to the menu and a new game.
+- Caveat: this run started at 19:45, about 15 minutes before the interface freeze, so its first months used the interface as it was then (the goal popup was reordered afterwards and checked separately).
+
+**Verified: balance by bots, 20 seeds each (`tests/bots.mjs 20`, 19:43 UTC)**
+
+| Player | آرام | متعادل | دشوار |
+|---|---|---|---|
+| Follows the first suggestion, commander fights | wins 20/20 in 19 months, 1 battle | wins 20/20 in 21 months (21-24), 3 battles | wins 20/20 in 36 months (33-39), 3 battles |
+| Careless (random sensible actions) | 20/20, 25 months | 20/20, 27 months | 12/20, 34 months |
+| Rush east without building | wins in 16 | loses 20/20 | loses 20/20 |
+| Does nothing | loses (time runs out) | loses (time runs out) | dismissed by the Shah |
+
+**Earlier outside reviews (their findings were fixed afterwards, see the documents)**
+- Design review 1 (`docs/design-review-1.md`, 18:44): the fastest win skipped the economy; «سنگر گرفتن» was the right order in 105 of 108 battles; five decisions in five months. After the fixes: the no-build rush loses on normal; the best fixed order matches the best choice in at most about 44% of battles; decisions are at least two months apart.
+- QA playtest 1 (`docs/qa/report-1.md`, 19:15): won by touch in month 25 with only 1 battle, the goal popup empty in 21 of 25 months, destination picking impossible on the map. After the fixes: 3 battles, the popup always says something, picking zooms out and labels every reachable town.
+
+**Not verified**
+- Anything on a real phone. The «آرام» and «دشوار» campaigns by touch (bots only). Portrait beyond three months.
+- Assault, sortie and defence staging on the map were looked at with made-up events only, not in a real campaign.
+- The pay-shortfall warning on buttons was not seen with real data. Sound output was not listened to.
+- Whether a person enjoys it. No human has played it.
 
 ## 9. Performance measurements
 - **No measurement on any phone exists.** Nothing in this section is a phone number.
 - Verified in headless Chromium with the software renderer (which is far slower than a phone GPU and not
   comparable): draw calls and triangles per frame at 1280x720, shadow-refresh frames included:
-  PERF-PLACEHOLDER
+  | View | low | mid | high |
+  |---|---|---|---|
+  | Tehran close-up | 28 / 56k | 30 / 75k | 50 / 116k |
+  | Mid zoom | 34 / 70k | 40 / 111k | 62 / 160k |
+  | Whole theatre | 54 / 113k | 68 / 174k | 94 / 232k |
+
+  (draw calls / triangles, measured by the map agent with `renderer.info`, 19:40 UTC; I did not re-measure.)
+- Frame rate on the software renderer was 7-40 fps and says nothing about a phone.
 - Budget set for low-end phones: at most 80 draw calls and 200k triangles; `low` and `mid` are inside it, `high`
   exceeds it on shadow frames. Default quality is `mid`. The game lowers quality by itself when the measured
   frame rate stays low (not verified on a device).
-- APK size and bundle size: SIZE-PLACEHOLDER.
+- APK size and bundle size: APK 484,746 bytes (sha256 starts `a2b02eee`, ends `62f188ac`); bundle 1.3 MB, of which the script is 1.06 MB.
 
 ## 10. Screenshots
 `docs/screenshots/` (taken from the final build in headless Chromium at 800x360 touch and 1280x720).
 
 ## 11. Known bugs and limitations
-KNOWN-PLACEHOLDER
+- Never run on a phone (see 1 and 9). This is the largest unknown.
+- Quiet months: after the first two months the advice-following player often has one affordable action a
+  month, and a few months with none (the popup then says to press «ماه بعد»).
+- A player who follows the advice wins every time, also on «دشوار» (it takes 36 of 39 months there). The
+  challenge comes from choosing your own way, not from the advice being hard to follow.
+- The victory text and some long decisions need a scroll at 800x360. The decision sheet is narrow in landscape.
+- Map: camels and gate walkers pass through an army standing at the south gate; in small towns a level-3
+  bazaar overlaps a house block; antialiasing does not change with the quality setting until restart;
+  `high` quality exceeds the phone budget at whole-theatre zoom.
+- QA's touch-size audit still reports small drawn buttons (their hit areas were enlarged to 44 px, not re-audited).
+- Portrait works but is not polished; the game is designed for landscape.
+- Persian text is unedited model writing. History is simplified and partly uncertain (`docs/history.md`).
+- `docs/BALANCE.md`'s bot table predates the last two rule changes; the table in section 8 is the current one.
 
 ## 12. Assets and licences
 `docs/LICENSES.md`. Shipped third-party material: Three.js 0.187 (MIT) and the Vazirmatn font (OFL 1.1).
@@ -102,4 +154,7 @@ A complete, coherent vertical slice; **not** a product ready for a store.
 7. Release signing, store listing, privacy policy, crash reporting.
 
 ## 15. Latest verified commit
-COMMIT-PLACEHOLDER
+The last commit on the local `main` branch, titled "Final: ..." (`git log -1`). Nothing was pushed anywhere.
+
+## Delivery note
+The APK could not be sent through Bridge: its secret scanner refused the file because a signature digest inside it (`META-INF/ANDROIDD.SF`) looks like a WireGuard key. It is a false alarm, but I did not work around the guard. The file is at `personal/amir-kabir/dist/amir-kabir-debug.apk`.

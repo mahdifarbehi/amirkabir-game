@@ -159,7 +159,7 @@ export function showEnd() {
   // four facts at most, «آبادانی» first; the epilogue scrolls in its own box so the screen fits 800x360
   const stats = [];
   if (pr && pr.score != null) stats.push(['آبادانی', `${pr.label ? pr.label + ' · ' : ''}${n(pr.score)} از ${n(pr.max || 100)}`, Math.max(0, Math.min(1, pr.score / (pr.max || 100)))]);
-  stats.push(['ماه‌ها', `${n(Math.min(s.turn || 0, maxTurns()))} از ${n(maxTurns())}`]);
+  stats.push(['ماه‌ها', `${n(Math.min(o.months || s.turn || 0, maxTurns()))} از ${n(maxTurns())}`]);
   stats.push(['اعتماد شاه', n(s.trust)]);
   stats.push(o.score != null ? ['امتیاز', n(o.score)] : ['شهرهای دولت', n(held)]);
   const epi = [o.rankText, ...arr([].concat(o.epilogue || o.text || []))].filter(Boolean);

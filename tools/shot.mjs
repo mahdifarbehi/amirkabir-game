@@ -22,7 +22,7 @@ for (const spec of specs) {
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') logs.push(m.type() + ': ' + m.text().slice(0, 300)); });
   page.on('pageerror', e => logs.push('PAGEERROR: ' + String(e).slice(0, 400)));
   try {
-    await page.goto('http://127.0.0.1:8080/' + path, { waitUntil: 'load' });
+    await page.goto((process.env.BASE || 'http://127.0.0.1:8080/') + path, { waitUntil: 'load' });
     await page.waitForFunction('window.app && window.app.booted', null, { timeout: 15000 }).catch(() => logs.push('BOOT TIMEOUT'));
     let result;
     if (js) {
