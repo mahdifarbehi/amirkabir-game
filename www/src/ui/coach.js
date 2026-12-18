@@ -7,29 +7,28 @@ import { sfx } from '../audio.js';
 const KEY = 'amirkabir.coach.v1';
 let bubble, ctx, done = new Set(), startTurn = null, raf = 0, target = null;
 
+// Short words (two lines at most), each step anchored beside the control it names.
 const STEPS = [
-  { id: 'select', text: 'از تهران آغاز کنیم. تهران را روی نقشه لمس کن، یا از «شهرها» برگزینش.',
+  { id: 'select', text: 'از تهران آغاز کنیم: تهران را روی نقشه یا در «شهرها» بزن.',
     anchor: ['.ui-panel .city-row[data-id="tehran"]', '[data-coach="nav-cities"]'],
     done: () => app.sel && app.sel.type === 'city' && app.sel.id === 'tehran' },
-  { id: 'build', text: 'بازار درآمد خزانه را بالا می‌برد. «ساختن بازار» را بزن؛ هزینه و زمانش پیش از فرمان پیداست.',
+  { id: 'build', text: 'بازار خزانه را پر می‌کند. مُهرِ کنار «بازار» را بزن.',
     anchor: ['[data-coach="build-bazaar"]', '[data-coach="nav-cities"]'],
     done: () => { const c = st() && st().cities.tehran; return !!(c && c.build); } },
-  { id: 'recruit', text: 'سپاه از سربازخانه می‌آید. یک دسته پیاده بگیر؛ ماه بعد آماده‌اند.',
+  { id: 'recruit', text: 'یک دسته پیاده بگیر؛ ماه بعد آماده‌اند.',
     anchor: ['[data-coach="recruit-inf"]', '[data-coach="nav-cities"]'],
     when: () => can({ t: 'recruit', city: 'tehran', u: 'inf' }).ok, skip: true,
     done: () => { const c = st() && st().cities.tehran; return !!(c && arr(c.queue).length); } },
-  { id: 'next', text: 'کارهای این ماه انجام شد. «ماه بعد» را بزن تا فرمان‌ها اجرا شوند.',
+  { id: 'next', text: 'کار این ماه بس است. «ماه بعد» را بزن.',
     anchor: ['[data-coach="next"]'],
     done: () => startTurn != null && st() && st().turn > startTurn },
-  { id: 'read', text: 'مشاوران آنچه رخ داده را نوشته‌اند. هر نامه را لمس کنی، جایش را نشانت می‌دهد.',
-    anchor: ['[data-coach="read"]'],
-    when: () => !!document.querySelector('.ui-letters:not([hidden])'),
-    done: () => false },
-  { id: 'move', text: 'سپاه آماده است. آن را برگزین و «حرکت» را بزن، سپس مقصد را روی نقشه یا از فهرست انتخاب کن.',
-    anchor: ['[data-coach="go"]', '.ui-panel .rowbtn[data-a="pick"]', '[data-coach="move"]', '.ui-panel .army-row', '[data-coach="nav-armies"]'],
+  { id: 'move', text: 'سپاه را برگزین، «حرکت» را بزن و مقصد را انتخاب کن.',
+    anchor: ['.ui-panel .rowbtn[data-a="pick"]', '[data-coach="move"]', '.ui-panel .army-row', '[data-coach="nav-armies"]'],
     when: () => st() && arr(st().armies).some(a => a.side === 'gov'),
     done: () => false },
 ];
+// the letters teach themselves with a line inside the stack while this is not done
+export const coachWants = id => enabled() && !done.has(id);
 
 const enabled = () => app.settings.coach !== false;
 function save() { try { localStorage.setItem(KEY, JSON.stringify([...done])); } catch (e) { /* ignore */ } }
@@ -47,7 +46,7 @@ export function initCoach(root, c) {
     else if (b.dataset.a === 'off') { app.setSetting('coach', false); update(); }
   });
   app.on('settings', () => {
-    if (enabled() && done.size >= STEPS.length) { done.clear(); save(); }
+    if (enabled() && STEPS.every(x => done.has(x.id))) { done.clear(); save(); }
     update();
   });
   addEventListener('resize', schedule);
@@ -90,7 +89,7 @@ function findAnchor(step) {
       let r = e.getBoundingClientRect(), sr = sc.getBoundingClientRect();
       if ((r.top < sr.top || r.bottom > sr.bottom) && scrolledFor !== step.id + sel) {
         scrolledFor = step.id + sel;
-        const box = e.closest('.bcard, .unit, .rowbtn, .choice, .opt') || e;
+        const box = e.closest('.brow, .utiles, .rowbtn, .choice, .opt') || e;
         const br = box.getBoundingClientRect();
         sc.scrollTop += br.height < sr.height - 8 ? br.top - sr.top - 4 : r.top - sr.top - (sr.height - r.height) / 2;
         r = e.getBoundingClientRect();
@@ -102,49 +101,66 @@ function findAnchor(step) {
   }
   return null;
 }
+// the free band between the two bars: the bubble never covers the bars, «ماه بعد» or the target
+function band() {
+  const tp = document.querySelector('.ui-top'), bt = document.querySelector('.ui-bottom');
+  let t = tp ? tp.getBoundingClientRect().bottom : 0, b = innerHeight;
+  if (bt) { b = bt.getBoundingClientRect().top; const nx = bt.querySelector('.next'); if (nx) b = Math.min(b, nx.getBoundingClientRect().top); }
+  return { t: t + 6, b: b - 10 };
+}
+const meets = (x, y, w, h, r) => r && x < r.right && x + w > r.left && y < r.bottom && y + h > r.top;
 export function update() {
   if (!bubble) return;
   if (target) { target.classList.remove('coach-target'); target = null; }
   const step = current();
-  const sheetUp = [...document.querySelectorAll('.ui-sheetwrap')].some(w => !w.classList.contains('out') && !(step && step.id === 'move' && w.dataset.sheet === 'forecast'));
-  const lettersUp = !!document.querySelector('.ui-letters:not([hidden])') && !(step && step.id === 'read');
-  const blocked = sheetUp || lettersUp;
-  if (!step || blocked || document.querySelector('.ui-menu:not([hidden])')) { bubble.hidden = true; bubble.dataset.step = ''; return; }
+  const sheetUp = [...document.querySelectorAll('.ui-sheetwrap')].some(w => !w.classList.contains('out'));
+  const lettersUp = !!document.querySelector('.ui-letters:not([hidden])');
+  if (!step || sheetUp || lettersUp || document.querySelector('.ui-menu:not([hidden])')) { bubble.hidden = true; bubble.dataset.step = ''; return; }
   const a = findAnchor(step);
   const i = STEPS.indexOf(step);
   if (bubble.dataset.step !== step.id) {
     bubble.dataset.step = step.id;
-    bubble.innerHTML = `<p><b>${'۱۲۳۴۵۶'[i]}</b>${esc(step.text)}</p><div class="cb"><button type="button" data-a="skip">${ic('check')}<span>فهمیدم</span></button><button type="button" data-a="off">راهنما را ببند</button></div><i class="arrow"></i>`;
+    // one small close: it skips this step (the whole coach is switched off in the settings)
+    bubble.innerHTML = `<b class="n">${'۱۲۳۴۵۶'[i]}</b><p>${esc(step.text)}</p>
+      <button type="button" class="x" data-a="skip" aria-label="فهمیدم، این راهنما را ببند" title="فهمیدم">${ic('close')}</button><i class="arrow"></i>`;
   }
   bubble.hidden = false;
-  const W = innerWidth, H = innerHeight;
-  const bw = Math.min(280, W - 16); bubble.style.width = bw + 'px';
+  const W = innerWidth, H = innerHeight, Z = band();
+  const bw = Math.min(260, W - 16); bubble.style.width = bw + 'px';
   const bh = bubble.offsetHeight;
-  let x, y, below = true, side = false;
-  const panelEl = a && a.closest('.ui-panel');
-  if (a && panelEl && W > H && panelEl.getBoundingClientRect().left > bw + 30) {
-    // inside the side panel: stand to its left so the card stays readable
-    target = a; a.classList.add('coach-target');
-    const r = a.getBoundingClientRect(), pr = panelEl.getBoundingClientRect();
-    side = true;
-    x = pr.left - bw - 12;
-    y = Math.max(8, Math.min(H - bh - 8, r.top + r.height / 2 - bh / 2));
-    bubble.style.setProperty('--ay', Math.max(12, Math.min(bh - 12, r.top + r.height / 2 - y)) + 'px');
-  } else if (a) {
+  const P = document.querySelector('.ui-panel:not([hidden])');
+  const pr = P ? P.getBoundingClientRect() : null;
+  const landscape = W > H;
+  const chip = document.querySelector('.ui-obj:not([hidden])');
+  const cr = chip ? chip.getBoundingClientRect() : null;
+  const clampY = y => Math.max(Z.t, Math.min(Z.b - bh, y));
+  const maxX = pr && landscape ? pr.left - bw - 10 : W - bw - 8;
+  const clampX = x => Math.max(8, Math.min(Math.max(8, maxX), x));
+  let pos = null;
+  if (a) {
     target = a; a.classList.add('coach-target');
     const r = a.getBoundingClientRect();
-    x = r.left + r.width / 2 - bw / 2;
-    y = r.bottom + 10;
-    if (y + bh > H - 8) { y = r.top - bh - 10; below = false; }
-    if (y < 8) { y = Math.max(8, Math.min(H - bh - 8, r.top)); x = r.left - bw - 12; if (x < 8) x = r.right + 12; }
-    // keep clear of the open side panel when there is room on the map
-    const P = document.querySelector('.ui-panel:not([hidden])');
-    if (P && W > H && !a.closest('.ui-panel')) { const pl = P.getBoundingClientRect().left; if (x + bw > pl - 6 && pl - bw - 14 > 8) x = pl - bw - 14; }
-    x = Math.max(8, Math.min(W - bw - 8, x));
-    const ax = Math.max(14, Math.min(bw - 14, r.left + r.width / 2 - x));
-    bubble.style.setProperty('--ax', ax + 'px');
-  } else { x = (W - bw) / 2; y = H * 0.3; }
-  bubble.classList.toggle('above', !below && !side);
-  bubble.classList.toggle('side', side);
-  bubble.style.left = x + 'px'; bubble.style.top = y + 'px';
+    const inPanel = !!a.closest('.ui-panel');
+    const inBar = !!a.closest('.ui-bottom');
+    const cands = [];
+    if (inPanel && landscape && pr && pr.left > bw + 20) {
+      cands.push({ k: 'side', x: pr.left - bw - 12, y: clampY(r.top + r.height / 2 - bh / 2) });
+    } else if (inBar) {
+      cands.push({ k: 'above', x: clampX(r.left + r.width / 2 - bw / 2), y: Z.b - bh });
+    } else {
+      const cx = clampX(r.left + r.width / 2 - bw / 2);
+      cands.push({ k: 'below', x: cx, y: r.bottom + 10 }, { k: 'above', x: cx, y: r.top - bh - 10 },
+        { k: 'side', x: r.left - bw - 12, y: clampY(r.top + r.height / 2 - bh / 2) }, { k: 'side-r', x: r.right + 12, y: clampY(r.top + r.height / 2 - bh / 2) });
+    }
+    const fits = c => c.y >= Z.t - 0.5 && c.y + bh <= Z.b + 0.5 && c.x >= 4 && c.x + bw <= W - 4 && !meets(c.x, c.y, bw, bh, r)
+      && !(pr && !inPanel && meets(c.x, c.y, bw, bh, pr));
+    pos = cands.find(c => fits(c) && !meets(c.x, c.y, bw, bh, cr)) || cands.find(fits) || { ...cands[0], y: clampY(cands[0].y) };
+    if (pos.k === 'side' || pos.k === 'side-r') bubble.style.setProperty('--ay', Math.max(12, Math.min(bh - 12, r.top + r.height / 2 - pos.y)) + 'px');
+    else bubble.style.setProperty('--ax', Math.max(14, Math.min(bw - 14, r.left + r.width / 2 - pos.x)) + 'px');
+  } else {
+    pos = { k: 'none', x: clampX(8), y: clampY(cr ? cr.bottom + 8 : Z.t) };
+  }
+  bubble.classList.remove('above', 'below', 'side', 'side-r', 'none');
+  bubble.classList.add(pos.k);
+  bubble.style.left = Math.round(pos.x) + 'px'; bubble.style.top = Math.round(pos.y) + 'px';
 }

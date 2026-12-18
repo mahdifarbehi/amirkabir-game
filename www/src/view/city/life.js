@@ -90,16 +90,20 @@ export function makeLife(L, material, { lite = false, hf = () => 0 } = {}) {
       }
     }
     // soldiers drill in the barracks yard, in proportion to the men in town
-    const lk = state.barracks, cap = [16, 24, 36, 48][lk] * (lite ? 0.6 : 1);
-    const ns = state.men > 0 ? Math.min(Math.round(cap), Math.max(4, Math.round(state.men / 100))) : 0;
+    // the block fits the parade ground left free by the tents (north row, east column) and marches up and down it
+    const lk = state.barracks, size = K.size[Math.max(1, lk)], sp = 1.2;
+    const cols = Math.max(3, Math.min(8, Math.floor((size - 7.5) / sp) + 1)), roomZ = size - 7.5;
+    const rowsMax = Math.max(2, Math.floor((roomZ - 2) / sp) + 1);
+    const cap = Math.min(cols * rowsMax, Math.round([12, 24, 36, 48][lk] * (lite ? 0.6 : 1)));
+    const ns = state.men > 0 ? Math.min(cap, Math.max(4, Math.round(state.men / 100))) : 0;
     if (ns) {
-      const size = K.size[Math.max(1, lk)], cols = ns > 24 ? 8 : 6, rows = Math.ceil(ns / cols), sp = 1.25;
+      const rows = Math.ceil(ns / cols), depth = (rows - 1) * sp, travel = Math.max(0, roomZ - depth - 1);
       const cycle = t % 16, phase = cycle < 6 ? cycle / 6 : cycle < 8 ? 1 : cycle < 14 ? 1 - (cycle - 8) / 6 : 0;
       const march = (cycle < 6 || (cycle >= 8 && cycle < 14)), dir = cycle < 8 ? 0 : Math.PI;
-      const zc = K.z + size * 0.12 + (phase - 0.5) * Math.min(4, size * 0.22);
+      const xc = K.x - 1.3, zc = K.z + 1.6 + (phase - 0.5) * travel;
       for (let i = 0; i < ns; i++) {
         const c = i % cols, r = Math.floor(i / cols);
-        person(K.x - ((cols - 1) * sp) / 2 + c * sp, zc - ((rows - 1) * sp) / 2 + r * sp, dir, 'soldier', 0, march ? Math.abs(Math.sin(t * 6.5)) * 0.06 : 0);
+        person(xc - ((cols - 1) * sp) / 2 + c * sp, zc - depth / 2 + r * sp, dir, 'soldier', 0, march ? Math.abs(Math.sin(t * 6.5)) * 0.06 : 0);
       }
     }
     // a queue at the granary gate when the country is short of grain

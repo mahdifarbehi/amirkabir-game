@@ -50,7 +50,7 @@ async function tryRecruit(when) {
     return true;
   }
   const why = await page.locator(sel).first().getAttribute('data-why');
-  const shown = await page.locator('.ui-panel .unit .why').first().textContent().catch(() => '');
+  const shown = await page.locator('.ui-panel .utile[data-u="inf"] .ur').first().textContent().catch(() => '');
   if (!why || !shown) throw new Error('recruit is disabled but no reason is shown');
   await page.locator(sel).first().tap({ force: true });   // aria-disabled: still tappable, answers with its reason
   await page.waitForTimeout(300);
@@ -86,6 +86,18 @@ try {
   await tap('.ui-bottom [data-tab="cities"]', 'شهرها');
   await tap('.ui-panel .city-row[data-id="tehran"]', 'تهران');
   await shot('tehran');
+  // a building row opens its details on tap (and folds again)
+  await tap('.ui-panel .brow[data-bcard="farm"] .bt', 'کشتزار: جزئیات');
+  if (!(await visible('.ui-panel .brow[data-bcard="farm"] .more'))) throw new Error('building row did not open its details');
+  await shot('row-open');
+  await tap('.ui-panel .brow[data-bcard="farm"] .bt', 'کشتزار: بستن');
+  // the objective chip explains itself
+  await tap('.ui-obj', 'هدف کنونی');
+  if (!(await visible('.ui-pop'))) throw new Error('objective popover did not open');
+  step(`objective offers ${await page.locator('.ui-pop .remedy').count()} one-tap action(s)`);
+  await shot('objective');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
   const before = await state();
   await tap('.ui-panel [data-a="build"][data-b="bazaar"]:not([aria-disabled])', 'ساختن بازار');
   let s = await state();
@@ -119,7 +131,17 @@ try {
     await shot(`month${m}`);
     if (await visible('.ui-letters')) {
       const count = await page.locator('.ui-letters .letter').count();
-      step(`${count} letter(s)`);
+      const fixes = await page.locator('.ui-letters .remedy:not([aria-disabled])').count();
+      step(`${count} letter(s), ${fixes} one-tap remedy(ies)`);
+      if (fixes) {
+        const g0 = (await state()).gold;
+        await tap('.ui-letters .remedy:not([aria-disabled])', 'remedy in a letter');
+        if (await visible('.ui-sheet.forecast')) await tap('.ui-sheet.forecast [data-a="go"]', 'فرمان حرکت');
+        else if (await visible('.ui-sheet.confirm [data-a="ok"]')) await tap('.ui-sheet.confirm [data-a="ok"]', 'مُهر کن');
+        const g1 = (await state()).gold;
+        step(`remedy done: gold ${g0} -> ${g1}`);
+        await shot(`remedy${m}`);
+      }
       await tap('.ui-letters [data-a="read"]', 'خواندم');
     } else step('no letters this month');
     await page.waitForTimeout(400);
@@ -129,7 +151,13 @@ try {
       await page.waitForTimeout(500);
     }
     if (s.over) { await shot('end'); step('campaign over'); break; }
-    if (m === 1 && await visible('.ui-coach [data-a="off"]')) await tap('.ui-coach [data-a="off"]', 'راهنما را ببند');
+    if (m === 1) {
+      // the coach is switched off in the settings
+      await tap('.ui-bottom [data-tab="settings"]', 'تنظیمات');
+      await tap('.ui-panel .toggle[data-k="coach"]', 'راهنما: خاموش');
+      if (await visible('.ui-coach')) throw new Error('coach still shown after switching it off');
+      await tap('.ui-panel .x', 'close panel');
+    }
     if (m <= 3) await tryRecruit('month ' + (m + 1));
     // something to do each month: the court lists idle cities; build the first thing we can afford there
     await tap('.ui-bottom [data-tab="court"]', 'دربار');

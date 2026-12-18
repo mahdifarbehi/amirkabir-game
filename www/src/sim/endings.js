@@ -1,25 +1,27 @@
 // The three endings, the score and the rank. Epilogues keep to docs/history.md.
 import { CITIES } from './data.js';
-import { govArmies, men, REFORMS, REFORM_IDS } from './rules.js';
+import { govArmies, men, REFORMS, REFORM_IDS, prosperityOf } from './rules.js';
 import { dateFa, faNum, faDigits, joinFa, HOW_FA, monthsFa } from './text.js';
 
 export const RANKS = [
   { min: 95, fa: 'امیرکبیر', text: 'چنان که تاریخ او را به یاد دارد.' },
-  { min: 75, fa: 'امیر نظام', text: 'سپاهی ساختی که کار کرد.' },
-  { min: 55, fa: 'صدراعظم کاردان', text: 'کار را با کمترین هزینه پیش بردی.' },
-  { min: 35, fa: 'وزیر کوشا', text: 'به سختی، اما رسیدی.' },
-  { min: -999, fa: 'میرزای تازه‌کار', text: 'پیروز شدی؛ دفعه بعد زودتر و کم‌خون‌تر.' },
+  { min: 75, fa: 'امیر نظام', text: 'سپاهی ساختید و کشوری که کار کرد.' },
+  { min: 55, fa: 'صدراعظم کاردان', text: 'کار را با کمترین هزینه پیش بردید.' },
+  { min: 35, fa: 'وزیر کوشا', text: 'به سختی، اما رسیدید.' },
+  { min: -999, fa: 'میرزای تازه‌کار', text: 'پیروز شدید؛ دفعه بعد زودتر، آبادتر و کم‌خون‌تر.' },
 ];
 
+// Speed, the Shah's trust, a treasury left in order, and prosperity (buildings, caravanserai roads, reforms and
+// towns won without blood; see prosperityOf), which weighs as much as speed.
 export function scoreOf(s) {
   const months = s.turn;
   const speed = Math.max(0, s.maxTurns - months) * 2.5;
   const trust = s.trust * 0.3;
   const treasury = Math.min(10, Math.max(0, s.gold) / 100);
-  const reforms = REFORM_IDS.filter(id => s.reforms[id]).length * 6;
-  const bloodless = s.stats.bloodless * 3;
-  const total = Math.round(speed + trust + treasury + reforms + bloodless);
-  return { total, parts: { speed: Math.round(speed), trust: Math.round(trust), treasury: Math.round(treasury), reforms, bloodless } };
+  const pr = prosperityOf(s);
+  const prosperity = pr.score * 0.6;
+  const total = Math.round(speed + trust + treasury + prosperity);
+  return { total, prosperity: pr, parts: { speed: Math.round(speed), trust: Math.round(trust), treasury: Math.round(treasury), prosperity: Math.round(prosperity) } };
 }
 
 function builtSummary(s) {
@@ -42,10 +44,10 @@ export function victory(s) {
   const diff = s.turn - 18;
   const vsHistory = diff < 0 ? `${monthsFa(-diff)} زودتر از تاریخ` : diff > 0 ? `${monthsFa(diff)} دیرتر از تاریخ` : 'درست در همان ماه تاریخ';
   const epilogue = [
-    `مشهد در ${dateFa(s.date)} ${HOW_FA[how]} گشوده شد، ${monthsFa(s.turn)} پس از صدارت تو؛ ${vsHistory}. در تاریخ، شهر در فروردین ۱۲۲۹ از درون گشوده شد، به دست یاران خود سالار.`,
-    `سپاهی که ساختی از هم نمی‌پاشد: ${faNum(soldiers)} سرباز${guns ? ` و ${faNum(guns)} توپ` : ''} در پادگان‌های خراسان می‌مانند و راه ترکمانان و مرز هرات را نگه می‌دارند. این سپاه برای روزهای سخت آینده آماده است.`,
-    `آنچه ساختی می‌ماند: ${faNum(b.bazaar)} درجه بازار، ${faNum(b.farm)} درجه کشتزار، ${faNum(b.granary)} درجه انبار${b.roads ? ` و ${faNum(b.roads)} راه با کاروانسرا` : ''}. کاروان‌ها از تهران تا خراسان امن‌تر می‌روند.`,
-    done.length ? `اصلاحات تو: ${joinFa(done)}. این‌ها پس از جنگ هم کار می‌کنند.` : 'هیچ اصلاحی آغاز نشد؛ کشور پیروز شد اما همان کشور کهنه ماند.',
+    `مشهد در ${dateFa(s.date)} ${HOW_FA[how]} گشوده شد، ${monthsFa(s.turn)} پس از صدارت شما؛ ${vsHistory}. در تاریخ، شهر در فروردین ۱۲۲۹ از درون گشوده شد، به دست یاران خود سالار.`,
+    `سپاهی که ساختید از هم نمی‌پاشد: ${faNum(soldiers)} سرباز${guns ? ` و ${faNum(guns)} توپ` : ''} در پادگان‌های خراسان می‌مانند و راه ترکمانان و مرز هرات را نگه می‌دارند. این سپاه برای روزهای سخت آینده آماده است.`,
+    `آبادانی کشور: ${sc.prosperity.label} (${faNum(sc.prosperity.score)} از ${faNum(100)}). آنچه ساختید می‌ماند: ${faNum(b.bazaar)} درجه بازار، ${faNum(b.farm)} درجه کشتزار، ${faNum(b.granary)} درجه انبار${b.roads ? ` و ${faNum(b.roads)} راه با کاروانسرا` : ''}. ${b.roads ? 'کاروان‌ها از تهران تا خراسان امن‌تر می‌روند.' : 'راه‌ها اما همان راه‌های کهنه ماندند.'}`,
+    done.length ? `اصلاحات شما: ${joinFa(done)}. این‌ها پس از جنگ هم کار می‌کنند.` : 'هیچ اصلاحی آغاز نشد؛ کشور پیروز شد اما همان کشور کهنه ماند.',
     'در تاریخ، امیرکبیر در آبان ۱۲۳۰ برکنار شد و در دی همان سال در باغ فین کاشان کشته شد. آنچه ساخته بود ماند.',
   ];
   s.over = {
@@ -60,9 +62,9 @@ export function dismissed(s) {
   s.over = {
     result: 'dismissed', turn: s.turn, months: s.turn, date: { ...s.date }, title: 'برکناری',
     epilogue: [
-      `در ${dateFa(s.date)} اعتماد شاه به پایان رسید. بدگویان دربار، که مستمری‌شان را بریده بودی و شکست‌هایت را شمرده بودند، کار خود را کردند.`,
+      `در ${dateFa(s.date)} اعتماد شاه به پایان رسید. بدگویان دربار، که مستمری‌شان بریده شده بود و شکست‌ها را شمرده بودند، کار خود را کردند.`,
       'در تاریخ هم امیرکبیر با بدگویی درباریان و مهد علیا، مادر شاه، برکنار شد؛ اما در آبان ۱۲۳۰ و پس از آنکه خراسان آرام شده بود.',
-      'این بار مشهد در دست سالار ماند. بازی را دوباره آغاز کن: نبردی که با شانس برابر آغاز شود و شهری که بی‌پادگان بماند، اعتماد را زودتر از هر چیز می‌خورد.',
+      'این بار مشهد در دست سالار ماند. در دور بعد به یاد داشته باشید: نبردی که با شانس برابر آغاز شود و شهری که بی‌پادگان بماند، اعتماد را زودتر از هر چیز می‌خورد.',
     ],
   };
   return s.over;
@@ -76,7 +78,7 @@ export function timeout(s) {
       hist ? 'آبان ۱۲۳۰ رسید و مشهد هنوز در دست سالار است. شاه، که سه سال صبر کرده بود، صدراعظم را برکنار کرد.'
            : `${dateFa(s.date)} رسید و مشهد هنوز در دست سالار است. شاه دیگر صبر نکرد و صدراعظم را برکنار کرد.`,
       'در تاریخ، مشهد در فروردین ۱۲۲۹ گشوده شده بود؛ هفده ماه پس از صدارت امیرکبیر.',
-      `آنچه ساختی بی‌ثمر نیست: بازارها و انبارها و راه‌ها می‌مانند. اما جنگ را باید زودتر به خراسان برد. در دور بعد، از ماه ${faDigits(6)} سپاه را راهی شاهرود کن.`,
+      `آنچه ساختید بی‌ثمر نیست: بازارها و انبارها و راه‌ها می‌مانند. اما جنگ را باید زودتر به خراسان برد. در دور بعد، سپاه را از ماه ${faDigits(6)} راهی شاهرود کنید.`,
     ],
   };
   return s.over;

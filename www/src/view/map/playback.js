@@ -62,7 +62,7 @@ export function createPlayback(C) {
         } else { x = s.x0 + (s.x1 - s.x0) * e; z = s.z0 + (s.z1 - s.z0) * e; dir = Math.atan2(s.x1 - s.x0, s.z1 - s.z0); }
         a.x = x; a.z = z; a.ry = dir;
         C.armies.place(s.army, x, z, dir, time + 0.01);
-        if (Math.random() < 0.25) C.fx.burst('dust', x, C.heightAt(x, z) + 0.1, z, 1, 0.45);
+        if (Math.random() < 0.25) C.fx.burst('dust', x, C.heightAt(x, z) + 0.1, z, 1, 0.45, null, 0.5);
         if (s.lead && !C.onScreen(x, z, 40)) C.flyTo(x, z);
         C.markLabels();
       },
@@ -80,7 +80,7 @@ export function createPlayback(C) {
       },
       tick(s, u, time, dt) {
         if (s.skip) return;
-        s.acc += dt * 26; while (s.acc > 1) { s.acc -= 1; C.fx.burst(Math.random() < 0.3 ? 'flash' : 'dust', s.x, 0.25, s.z, 1, 1.5); }
+        s.acc += dt * 26; while (s.acc > 1) { s.acc -= 1; C.fx.burst(Math.random() < 0.3 ? 'flash' : 'dust', s.x, 0.25, s.z, 1, 1.6, null, 1.1); }
         for (const id of [s.attacker, s.defender]) { const a = C.vis.armies[id]; if (a) C.armies.place(id, a.x + Math.sin(time * 31 + a.x) * 0.05, a.z, a.ry, time + 0.01); }
       },
       end(s) {
@@ -111,7 +111,7 @@ export function createPlayback(C) {
         C.fx.burst('spark', t.x, 1.2, t.z, 26, t.R * 0.9, SIDECOL[by]); C.fx.burst('spark', t.x, 1.6, t.z, 12, t.R * 0.5);
         C.markLabels();
       },
-      tick(s, u) { if (s.skip || !s.opens) return; C.liftSet(ease(u)); if (Math.random() < 0.3) { const t = C.TOWN[s.city]; C.fx.burst('mist', t.x, 1.5, t.z, 1, t.R * 0.35); } },
+      tick(s, u) { if (s.skip || !s.opens) return; C.liftSet(ease(u)); if (Math.random() < 0.3) { const t = C.TOWN[s.city]; C.fx.burst('mist', t.x, 1.2, t.z, 1, t.R * 0.45); } },
       end(s) { if (s.skip) return; if (s.opens) C.lift(s.city, false); C.syncArmies(); },
     },
     built: {

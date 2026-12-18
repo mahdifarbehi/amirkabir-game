@@ -22,7 +22,7 @@ export function initUI(r) {
 
   const ctx = {
     panel: null, layout, refreshHud: refresh, focus, showCity, endTurn, pickBar, coachEvent,
-    history: getHistory, deltaFloat,
+    history: getHistory, deltaFloat, coach: () => coachSchedule(),
   };
   initHud(game, ctx);
   panel = ctx.panel = initPanel(game, ctx);

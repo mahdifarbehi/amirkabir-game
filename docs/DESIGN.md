@@ -269,6 +269,48 @@ Landscape phone 800x360 up to 1280x720; must stay usable in portrait. Touch targ
 - Do not ask the human anything. Decide, note it, continue.
 - Never fabricate a test result, a measurement or a historical fact.
 
+## 8. Playable battles (owner clarification, 18:10 UTC: "actual playable military conflicts"; binds sim, ui, map)
+
+Battles are no longer resolved silently at month end. When a government army and an enemy force meet (we
+attack a field army, we order an assault on a town, the garrison sorties, or the enemy attacks a town we
+hold), the month finishes as usual and a **battle is pending**. The player fights it before the next month,
+in up to 3 rounds, by choosing one order per round. No tactical map: three or four big choices, a scout's
+hint, visible results. Calm players can press «به سردار بسپار» (auto) at any time.
+
+Orders (each leans on one arm, so army composition matters):
+- `push`  «پیشروی پیاده»   steady; the default; good against guns in the open.
+- `flank` «دور زدن با سواره» cavalry counts double; strong against `push`, weak against `hold`; not
+  available when assaulting walls or when we have almost no cavalry.
+- `guns`  «آتش توپخانه»    guns count triple and wear down walls; strong against `hold`, weak against `flank`.
+- `hold`  «سنگر گرفتن»     halves our losses, deals little; strong against `flank` and `push` when defending.
+- `withdraw` «عقب‌نشینی»    ends the battle; we retreat in order with light losses (not on round 1 of a defence).
+- `auto`  «به سردار بسپار»  the sardar plays the recommended order for the remaining rounds.
+The enemy picks from the same orders by a simple, readable habit (garrisons mostly hold, Salar's horse
+likes to flank, a cornered force pushes); the scout's line tells the player what to expect, more reliably
+the more cavalry we have. Each side has morale (supply, walls, recent wins, trust); round losses lower it;
+at 0 a side breaks: the loser retreats with extra losses, and a town whose defenders break is taken.
+After round 3 with nobody broken: in the field the side with lower morale withdraws; an assault that has
+not broken the walls is called off and the siege continues (no extra penalty beyond the losses).
+
+Sim API:
+```js
+game.pendingBattle()   // null | { id, at, kind:'field'|'assault'|'sortie'|'defence', round, maxRounds:3,
+                       //   title, intro,                       // Persian, short
+                       //   ours:{ army, name, inf, cav, art, men, morale }, theirs:{ name, side, inf, cav, art, men, morale, estimate:bool },
+                       //   walls, scout:{ text, expect:'push'|'flank'|'guns'|'hold'|null },
+                       //   orders:[{ id, label, desc, ok, reason, outlook:'good'|'even'|'poor' }], recommend: orderId,
+                       //   log:[{ round, ours:orderId, theirs:orderId, text, lossOurs, lossTheirs, moraleOurs, moraleTheirs }] }
+game.do({ t:'battle', order })   // -> { ok, round:{...same as a log entry}, done:bool,
+                                 //      result?:{ winner:'gov'|'rebel'|'khan'|'draw', text, captured?:cityId, retreatTo?:cityId } }
+```
+`endTurn()` is refused while a battle is pending (reason in Persian). Several battles queue, one at a time.
+`TurnReport.battle` carries the first pending battle (or null). The old `battle` step stays in
+`report.steps` only for fights that do not involve the player.
+Bus: the UI calls `app.act({t:'battle', order})` and then emits `'battle:round'` with
+`{ at, kind, round, ours, theirs, lossOurs, lossTheirs, done, result }` for the map to animate; when a
+battle opens or closes it emits `'battle'` with the pending battle or `null` (the map frames the two forces
+facing each other near `at`, tiny soldiers, dust and flashes only).
+
 ## Departures
 - Sim: movement carries progress between months; a road dearer than the month's movement points takes two months (a desert stage with 2 points), instead of "always at least one road a month". Winter still costs 1 point.
 - Sim: only supplied armies eat from the granaries; an unsupplied army forages and loses 8% a month instead.

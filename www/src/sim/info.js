@@ -146,7 +146,7 @@ export function forecast(s, armyId, cityId) {
     const st = s.cities[target];
     notes.push(`یورش: ${ODDS_FA[odds]}. محاصره: انبار شهر ${monthsFa(st.stores)} دارد و هواداری شورش ${faNum(st.support)} است؛ از ${faNum(TERMS_AT)} و کمتر امان‌نامه می‌پذیرد.`);
     const d = DIFF[s.difficulty];
-    if (d.sortie && def.length && sumPower(s, def) > sumPower(s, [a, ...already], { supplied: sup.ok }) * d.sortie) notes.push('پادگان شهر از این سپاه قوی‌تر است و بیرون می‌زند. سپاه بزرگ‌تری ببر.');
+    if (d.sortie && def.length && sumPower(s, def) > sumPower(s, [a, ...already], { supplied: sup.ok }) * d.sortie) notes.push('پادگان شهر از این سپاه قوی‌تر است و بیرون می‌زند؛ سپاه بزرگ‌تری لازم است.');
     if (st.owner === 'khan') notes.push(`${khanFa(st.khan)} با سالار است؛ می‌شود به جای جنگ پیشکش داد، اگر سپاهی به قدر کافی نزدیکش باشد.`);
     return { kind: 'siege', odds, oddsFa: ODDS_FA[odds], ours: Math.round(ours), theirs: Math.round(theirs), walls: +walls.toFixed(2), ...base, notes };
   }

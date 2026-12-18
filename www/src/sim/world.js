@@ -3,7 +3,7 @@
 import { CITIES, KHANS, cityById, roadsOf, otherEnd } from './data.js';
 import { rnd } from './rng.js';
 import {
-  power, sumPower, armiesAt, govArmies, blocks, roadCost, men, govEnemyCity, MASHHAD_HIT, supplyAt, KHORASAN,
+  power, sumPower, armiesAt, govArmies, blocks, roadCost, men, govEnemyCity, MASHHAD_HIT, supplyAt, KHORASAN, DIFF,
 } from './rules.js';
 import { cname, faNum, menFa, khanFa, forceFa, HOW_FA } from './text.js';
 import { newArmy } from './state.js';
@@ -125,7 +125,10 @@ export function capture(s, ctx, id, how) {
   const tone = 'good';
   const verb = { assault: 'با یورش گشوده شد. شهر آسیب دید و بازارش یک درجه افت کرد.', surrender: 'از گرسنگی و دلسردی تسلیم شد.',
     terms: 'امان‌نامه را پذیرفت و دروازه‌ها را گشود.', khan: 'با بیعت خان به دولت پیوست.', inside: 'از درون گشوده شد.' }[how];
-  note(ctx, { who: 'monshi', tone, title: `${c.fa} به دست دولت افتاد`, text: `${c.fa} ${verb}${extra}${hit && id !== 'mashhad' && s.cities.mashhad.owner !== 'gov' ? ` هواداری سالار در مشهد ${faNum(hit)} واحد افت کرد.` : ''}`, prio: 90, cityId: id });
+  const short = { assault: 'با یورش گشوده شد؛ بازارش آسیب دید.', surrender: 'از گرسنگی و دلسردی تسلیم شد.',
+    terms: 'امان‌نامه را پذیرفت و دروازه‌ها را گشود.', khan: 'با بیعت خان به دولت پیوست.', inside: 'از درون گشوده شد.' }[how];
+  note(ctx, { who: 'monshi', tone, title: `${c.fa} گشوده شد`, text: `${c.fa} ${short}`, prio: 90, cityId: id,
+    detail: `${c.fa} ${verb}${extra}${hit && id !== 'mashhad' && s.cities.mashhad.owner !== 'gov' ? ` هواداری سالار در مشهد ${faNum(hit)} واحد افت کرد.` : ''} اعتماد شاه ${faNum(how === 'assault' ? 3 : 5)} واحد بالا رفت.` });
   chronicle(s, 'monshi', `${c.fa} ${HOW_FA[how]} گشوده شد.`);
   // a khan's seat: the khan is broken, all his towns follow
   if (wasKhan && KHANS[wasKhan].seat === id) khanSubmit(s, ctx, wasKhan, 'siege');
@@ -148,7 +151,8 @@ export function loseCity(s, ctx, id, byArmy) {
     const gi = Math.min(byArmy.inf, 300), gc = Math.min(byArmy.cav, Math.max(0, 300 - gi));
     if (gi + gc > 0) { byArmy.inf -= gi; byArmy.cav -= gc; newArmy(s, { side: 'rebel', name: `پادگان ${c.fa}`, at: id, inf: gi, cav: gc, garrison: true }); }
   }
-  note(ctx, { who: 'sardar', tone: 'bad', title: `${c.fa} از دست رفت`, text: `سواران سالار ${c.fa} را گرفتند. اعتماد شاه ۶ واحد افت کرد. شهر را با محاصره یا یورش پس بگیر؛ هنوز انبار و بازارش سالم است.`, prio: 95, cityId: id });
+  note(ctx, { who: 'sardar', tone: 'bad', title: `${c.fa} از دست رفت`, text: `سواران سالار ${c.fa} را گرفتند و اعتماد شاه ۶ واحد افت کرد.`, prio: 95, cityId: id,
+    detail: 'شهر را می‌شود با محاصره یا یورش پس گرفت؛ انبار و بازارش هنوز سالم است، قربان.' });
   chronicle(s, 'sardar', `${c.fa} به دست سالار افتاد.`);
 }
 
@@ -163,7 +167,7 @@ export function khanSubmit(s, ctx, k, how) {
   let riders = 0;
   for (const a of [...armiesAt(s, seat, 'khan'), ...towns.flatMap(t => armiesAt(s, t, 'khan'))]) {
     if (!s.armies[a.id]) continue;
-    if (how === 'gift' && a.cav) riders += Math.round(a.cav / 2 / 50) * 50;   // a bought khan lends half his riders
+    if (how === 'gift' && a.cav) riders += Math.round(a.cav * DIFF[s.difficulty].riders / 50) * 50;   // a bought khan lends some riders (fewer on «دشوار»)
     delete s.armies[a.id];
   }
   for (const t of towns) {
@@ -182,13 +186,14 @@ export function khanSubmit(s, ctx, k, how) {
   }
   addTrust(s, how === 'siege' ? 2 : 3);
   const townsFa = towns.map(cname).join(' و ');
-  const text = {
+  const detail = {
     gift: `${khanFa(k)} پیشکش را پذیرفت و بیعت کرد. ${townsFa} اکنون از آنِ دولت است.${joined}`,
     siege: `نشیمن ${khanFa(k)} گشوده شد و ایلش سر فرود آورد.`,
     auto: `${khanFa(k)} دید باد از کدام سو می‌وزد و خودش بیعت کرد. ${townsFa} به دولت پیوست.`,
     event: `${khanFa(k)} به تهران آمد و سر فرود آورد. ${townsFa} به دولت پیوست.${joined}`,
   }[how];
-  note(ctx, { who: 'monshi', tone: 'good', title: `${khanFa(k)} بیعت کرد`, text, prio: 85, cityId: seat });
+  const text = how === 'siege' ? `ایل ${khanFa(k)} سر فرود آورد.` : `${townsFa || cname(seat)} بی‌خون‌ریزی به دولت پیوست.`;
+  note(ctx, { who: 'monshi', tone: 'good', title: `بیعت ${khanFa(k)}`, text, detail, prio: 85, cityId: seat });
   chronicle(s, 'monshi', `${khanFa(k)} ${was === 'hostile' ? 'که با سالار بود ' : ''}به دولت پیوست.`);
 }
 

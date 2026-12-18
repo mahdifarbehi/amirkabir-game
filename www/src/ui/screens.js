@@ -3,6 +3,7 @@ import { app, el, esc, n, st, arr, dateFa, MAX_TURNS, maxTurns, meter, trustTone
 import { ic } from './icons.js';
 import { sheet, closeSheet, pushLayer, removeLayer, toast } from './layers.js';
 import { sfx } from '../audio.js';
+import { prosperityHtml } from './panel.js';
 
 let menu, ctx;
 
@@ -160,21 +161,30 @@ export function showEnd() {
     ['اصلاحات', n(reforms)],
     ['خزانه', `${n(s.gold)} تومان`],
   ];
+  // after victory the player may keep building in peace (sim: game.continuePeace(), when it exists)
+  const peace = o.result === 'victory' && app.game && typeof app.game.continuePeace === 'function';
   const html = `<div class="illum"></div><div class="body end">
       <div class="medal big tone-${R.tone}">${ic(R.icon)}</div>
       <h1>${esc(o.title || R.title)}</h1>
       ${o.rankFa || o.rank ? `<p class="rank">${esc(o.rankFa || o.rank)}</p>` : ''}
       ${(o.epilogue || o.text) ? arr([].concat(o.epilogue || o.text)).map(p => `<p class="epi">${esc(p)}</p>`).join('') : ''}
       <dl class="stats">${stats.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+      ${o.result === 'victory' ? prosperityHtml(true) : ''}
     </div>
-    <div class="actions"><button type="button" class="seal" data-a="again">${ic('restart')}<span>بازی دوباره</span></button>
+    <div class="actions">${peace ? `<button type="button" class="seal" data-a="peace">${ic('sun')}<span>ادامه در صلح</span></button>` : ''}
+      <button type="button" class="${peace ? 'ghost' : 'seal'}" data-a="again">${ic('restart')}<span>بازی دوباره</span></button>
       <button type="button" class="ghost" data-a="menu">${ic('home')}<span>منو</span></button></div>`;
   sfx(o.result === 'victory' ? 'taken' : 'bad');
   sheet({
     id: 'end', cls: 'endsheet', html, closable: false, onBack: () => {},
     onClick: (e, el, api) => {
       const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.a === 'again') { api.close(); app.clearSave(); diffSheetFromEnd(s.difficulty); }
+      if (b.dataset.a === 'peace') {
+        let r = null; try { r = app.game.continuePeace(); } catch (err) { console.warn('[ui] continuePeace', err); }
+        if (r && r.ok === false) { toast(r.reason || 'اکنون ممکن نیست.', 'warn'); return; }
+        api.close(); sfx('confirm'); app.emit('state');
+        toast('کشور در صلح است؛ هر چه بخواهی بساز.', 'good', 4200);
+      } else if (b.dataset.a === 'again') { api.close(); app.clearSave(); diffSheetFromEnd(s.difficulty); }
       else if (b.dataset.a === 'menu') { api.close(); app.clearSave(); app.toMenu(); }
     },
   });

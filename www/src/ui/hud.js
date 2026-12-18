@@ -3,6 +3,7 @@ import { app, el, esc, n, sn, sim, can, st, arr, dateFa, monthFa, cityFa, maxTur
 import { ic } from './icons.js';
 import { popover, closePop, toast } from './layers.js';
 import { sfx } from '../audio.js';
+import { suggestHtml, runAction } from './panel.js';
 
 let top, obj, bottom, ctx;
 const NAV = [
@@ -150,9 +151,14 @@ export function showObjective(anchor) {
     ${meter(+o.progress || 0, 'gold')}
     ${o.why ? `<p>${esc(o.why)}</p>` : ''}
     ${bl.length ? `<h4>چه چیزی مانده است</h4><ul class="blockers">${bl.map(b => `<li>${ic('dot')}<span>${esc(b)}</span></li>`).join('')}</ul>` : ''}
-    <div class="row">${city ? `<button type="button" class="seal small" data-show="${esc(city)}">${ic('eye')}<span>نشانم بده</span></button>` : ''}
+    ${suggestHtml(o, 2)}
+    <div class="row">${city ? `<button type="button" class="ghost small" data-show="${esc(city)}">${ic('eye')}<span>نشانم بده</span></button>` : ''}
     <button type="button" class="link" data-go="court">${ic('court')} دربار</button></div>`;
   popover(anchor || obj, h, ev => {
+    const dis = ev.target.closest('[aria-disabled="true"]');
+    if (dis) { toast(dis.dataset.why || '', 'warn'); return; }
+    const d = ev.target.closest('[data-a="do"]');
+    if (d) { let x = null; try { x = JSON.parse(d.dataset.act); } catch (err) { x = null; } closePop(); runAction(x); return; }
     const sh = ev.target.closest('[data-show]');
     if (sh) { closePop(); sfx('tap'); ctx.showCity(sh.dataset.show); return; }
     const g = ev.target.closest('[data-go]'); if (g) { closePop(); ctx.panel.openTab(g.dataset.go); }

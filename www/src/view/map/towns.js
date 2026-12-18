@@ -338,14 +338,14 @@ export function buildTown(t, vs, opt = {}) {
   const want = k => (opt.only ? opt.only === k : opt.skip !== k);
   const core = !opt.only;
   if (core) {
-    groundPlate(B, t, gov ? GROUND : mix(GROUND, HAZE, 0.55));
+    groundPlate(B, t, gov ? GROUND : mix(GROUND, HAZE, 0.35));
     wallRing(B, t, side, !gov);
     if (vs.siege) siegeCamp(B, t, vs.siege.side || 'gov');
   }
   if (!gov) {
     if (core) {
       // veiled roofscape: plain pale masses, the great dome showing through
-      const m = mix(K.adobe, HAZE, 0.62), m2 = mix(K.adobeLight, HAZE, 0.6);
+      const m = mix(K.adobeDark, HAZE, 0.3), m2 = mix(K.adobe, HAZE, 0.35);
       for (const [fx, fz] of [[-0.6, -0.6], [0.6, -0.6], [0.6, 0.55], [-0.6, 0.5], [0, -0.55], [0.58, -0.05], [0, 0.5]]) {
         const n = t.tier + 1;
         for (let i = 0; i < n; i++) B.add(T.box, fx * R + (rnd() - 0.5) * 0.3 * R, 0, fz * R + (rnd() - 0.5) * 0.3 * R, 1 + rnd() * 1.2, 0.3 + rnd() * 0.25, 0.9 + rnd() * 1.1, 0, m, m2);
@@ -378,8 +378,8 @@ export function buildTown(t, vs, opt = {}) {
     if (t.stream && t.fields.length === 1) {
       const sx = cos(t.fields[0]) < 0 ? 1 : -1; let px = 0, pz = 0;
       for (let i = 0; i <= 16; i++) {
-        const z = (-2.0 + i * 0.24) * R, x = sx * (1.36 * R + 1.6 + sin(i * 0.9) * 0.9 + (i > 11 ? (i - 11) * 0.5 : 0));
-        if (i) { B.quad(px - 0.3, pz, px + 0.3, pz, x + 0.3, z, x - 0.3, z, 0.05, K.river); if (i % 2) tree(B, x + sx * 0.9, z, 0.85, 1, rnd); }
+        const z = (-1.25 + i * 0.16) * R, x = sx * (1.36 * R + 1.6 + sin(i * 0.9) * 0.9 + (i > 11 ? (i - 11) * 0.4 : 0));
+        if (i) { B.quad(x - 0.3, z, x + 0.3, z, px + 0.3, pz, px - 0.3, pz, 0.05, K.river); if (i % 2) tree(B, x + sx * 0.9, z, 0.85, 1, rnd); else if (i % 4 === 0) tree(B, x - sx * 0.8, z + 0.4, 0.7, 2, rnd); }
         px = x; pz = z;
       }
     }

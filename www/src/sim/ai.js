@@ -66,9 +66,10 @@ export function activatePlans(s, ctx) {
   if (!viable(s, fa, plan.kind, plan.target, false)) {
     s.ai.plan = null;
     ctx.notes.push({ who: 'sardar', tone: 'good', title: 'سالار پا پس کشید', prio: 70, cityId: plan.target,
-      text: plan.kind === 'retake'
-        ? `سواران سالار از ${cname(plan.target)} چشم پوشیدند. پادگانی که گذاشتی کارش را کرد.`
-        : `سواران سالار به یاری ${cname(plan.target)} نیامدند؛ اردوی ما بزرگ‌تر از آن است که بشود به آن زد.` });
+      text: `سواران سالار از ${cname(plan.target)} چشم پوشیدند.`,
+      detail: plan.kind === 'retake'
+        ? `پادگانی که در ${cname(plan.target)} گذاشتید کارش را کرد.`
+        : `اردوی ما بزرگ‌تر از آن است که بشود به آن زد.` });
     return;
   }
   const p = findPath(s, 'rebel', fa.at, plan.target);
@@ -89,11 +90,12 @@ export function planAI(s, ctx) {
     } else if (!fa && d.ai === 'active' && s.cities.mashhad.support >= 40 && s.turn % 4 === 0) {
       fa = newArmy(s, { side: 'rebel', name: 'سواران تازه سالار', at: 'mashhad', cav: Math.round(600 * d.enemy) });
       s.ai.fieldId = fa.id;
-      ctx.notes.push({ who: 'sardar', tone: 'warn', title: 'سالار سوار تازه گرفت', prio: 55, cityId: 'mashhad',
-        text: `سالار در مشهد ${menFa(men(fa))} سوار تازه گرد آورده است. تا وقتی مشهد هوادارش است، این چشمه خشک نمی‌شود.` });
+      ctx.notes.push({ who: 'sardar', tone: 'warn', title: 'سواران تازه سالار', prio: 55, cityId: 'mashhad',
+        text: `سالار در مشهد ${menFa(men(fa))} سوار تازه گرد آورده است.`,
+        detail: 'تا وقتی مشهد هوادار اوست، این چشمه خشک نمی‌شود.' });
     }
   }
-  if (d.ai === 'none' || s.ai.plan || s.turn < 3) return;
+  if (d.ai === 'none' || s.ai.plan || s.turn < 3 || s.flags.peace) return;
   if (d.ai === 'once' && s.ai.used) return;
   if (!fa || fa.dest || s.cities[fa.at].siege) return;
   const best = candidates(s, fa)[0];
@@ -111,10 +113,11 @@ export function planAI(s, ctx) {
   const ours = best.kind === 'retake' ? townDefence(s, best.target) : sumPower(s, armiesAt(s, best.target, 'gov'));
   const odds = oddsOf(ours / Math.max(1, power(s, fa)));
   const fix = best.kind === 'retake'
-    ? (d.ai === 'once' ? `اگر تا پایان ماه دست‌کم ${menFa(GARRISON_ENOUGH)} در ${cname(best.target)} بگذاری، از حمله دست می‌کشند.` : `پادگان ${cname(best.target)} را پر کن یا اردو را به آنجا برگردان.`)
-    : `اردوی ${cname(best.target)} را پر کن، یا اگر نمی‌توانی، پیش از رسیدنشان عقب بکش.`;
+    ? (d.ai === 'once' ? `اگر تا پایان ماه دست‌کم ${menFa(GARRISON_ENOUGH)} در ${cname(best.target)} بگذارید، از حمله دست می‌کشند.` : `پادگان ${cname(best.target)} را پر کنید یا اردو را به آنجا برگردانید.`)
+    : `اردوی ${cname(best.target)} را پر کنید، یا پیش از رسیدنشان عقب بکشید.`;
   ctx.notes.push({ who: 'sardar', tone: 'warn', title: `سالار رو به ${cname(best.target)}`, prio: 92, cityId: best.target, armyId: fa.id,
-    text: `سواران سالار رو به ${cname(best.target)} گرد آمده‌اند: ${forceFa(fa)}. ماه بعد راه می‌افتند. برآورد نبرد اگر امروز برسند: ${ODDS_FA[odds]}. ${fix}` });
+    text: `سواران سالار ماه بعد رو به ${cname(best.target)} راه می‌افتند، قربان.`,
+    detail: `نیرویشان ${forceFa(fa)} است. برآورد نبرد اگر امروز برسند: ${ODDS_FA[odds]}. ${fix}` });
 }
 
 export function planText(s) {

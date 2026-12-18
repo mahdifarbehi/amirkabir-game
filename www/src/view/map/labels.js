@@ -14,8 +14,11 @@ const CSS = `
 #map-labels .city{gap:4px;background:rgba(39,70,143,.93);color:#fbf6e9;border:1px solid rgba(230,178,60,.8);border-radius:999px;padding:1px 9px 1px 7px;font-size:12px;font-weight:600;line-height:19px;box-shadow:0 1px 4px rgba(43,33,24,.4)}
 #map-labels .city.t3{font-size:14px;line-height:22px;padding:1px 11px 1px 8px;font-weight:700}
 #map-labels .city.t1{font-size:11px;line-height:17px;font-weight:500}
-#map-labels .city.sel{border-color:${PAL.goldLight};box-shadow:0 0 0 2px ${PAL.gold},0 2px 6px rgba(43,33,24,.5)}
-#map-labels .city.reach{border-color:${PAL.goldLight};box-shadow:0 0 0 2px ${PAL.goldLight};animation:mlp 1.4s ease-in-out infinite}
+#map-labels .city.sel{border-color:${PAL.goldLight};box-shadow:0 0 0 1.5px ${PAL.gold},0 2px 6px rgba(43,33,24,.5)}
+#map-labels .city.reach{border-color:${PAL.goldLight};box-shadow:0 0 0 1.5px ${PAL.goldLight};animation:mlp 1.4s ease-in-out infinite}
+#map-labels.far .city{font-size:11px;line-height:17px;padding:0 7px 0 5px}
+#map-labels.far .city.t3{font-size:12.5px;line-height:19px}
+#map-labels.far .army{font-size:10px;line-height:15px;padding:0 4px 0 3px}
 #map-labels .dim{opacity:.4}
 #map-labels .ml svg{flex:none;display:block}
 #map-labels .mk{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:50%;background:rgba(251,246,233,.16)}
@@ -77,7 +80,7 @@ export function createLabels(beforeEl) {
     // o: { name, owner, tier, x, y, z, marks:{build,siege,hungry}, sel, dim, reach, turns }
     city(id, o) {
       const it = item('c:' + id, 'city', id, 'city');
-      it.wx = o.x; it.wy = o.y; it.wz = o.z; it.prio = (o.sel ? 100 : 0) + (o.reach ? 20 : 0) + 30 + o.tier * 10;
+      it.wx = o.x; it.wy = o.y; it.wz = o.z; it.az = o.z2; it.alt = o.z2 !== undefined; it.prio = (o.sel ? 100 : 0) + (o.reach ? 20 : 0) + 30 + o.tier * 10;
       const m = o.marks || {};
       const sig = [o.name, o.owner, o.tier, m.build ? 1 : 0, m.siege ? 1 : 0, m.hungry ? 1 : 0, o.sel ? 1 : 0, o.dim ? 1 : 0, o.reach ? 1 : 0, o.turns || 0].join('|');
       setHtml(it, sig, (BAN[o.owner] || BAN.rebel) + '<span>' + o.name + '</span>' + (o.turns ? '<span class="tn">' + faNum(o.turns) + ' ماه</span>' : '') +
@@ -114,9 +117,16 @@ export function createLabels(beforeEl) {
         if (it.measure) { it.el.classList.remove('off'); it.w = it.el.offsetWidth; it.h = it.el.offsetHeight; it.measure = false; if (!it.shown) it.el.classList.add('off'); }
         project(it.wx, it.wy, it.wz, P);
         let show = P.ok && P.x > -40 && P.x < W + 40 && P.y > -10 && P.y < H + 40;
-        const x0 = P.x - it.w / 2, y1 = P.y + it.dy, y0 = y1 - it.h, x1 = x0 + it.w;
+        let x0 = P.x - it.w / 2, y1 = P.y + it.dy, y0 = y1 - it.h, x1 = x0 + it.w;
         if (show && it.type !== 'site') {
-          for (let j = 0; j < placed; j++) { const o = R[j]; if (x0 < o.x1 + 3 && x1 > o.x0 - 3 && y0 < o.y1 + 2 && y1 > o.y0 - 2) { show = false; break; } }
+          let hit = false;
+          for (let j = 0; j < placed; j++) { const o = R[j]; if (x0 < o.x1 + 3 && x1 > o.x0 - 3 && y0 < o.y1 + 2 && y1 > o.y0 - 2) { hit = true; break; } }
+          if (hit && it.alt) {                                   // second chance: under the town instead of over it
+            project(it.wx, it.wy, it.az, P);
+            x0 = P.x - it.w / 2; y0 = P.y + 2; y1 = y0 + it.h; x1 = x0 + it.w; hit = false;
+            for (let j = 0; j < placed; j++) { const o = R[j]; if (x0 < o.x1 + 3 && x1 > o.x0 - 3 && y0 < o.y1 + 2 && y1 > o.y0 - 2) { hit = true; break; } }
+          }
+          if (hit) show = false;
         }
         if (show) {
           it.x0 = x0; it.y0 = y0; it.x1 = x1; it.y1 = y1;
@@ -141,6 +151,7 @@ export function createLabels(beforeEl) {
       return null;
     },
     setVisible(v) { layer.classList.toggle('off', !v); },
+    setFar(f) { if (layer.classList.contains('far') === f) return; layer.classList.toggle('far', f); for (const it of items) it.measure = true; },
     destroy() { layer.remove(); },
   };
   const P = { x: 0, y: 0, ok: false }, R = [];

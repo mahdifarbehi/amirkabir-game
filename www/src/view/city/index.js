@@ -16,7 +16,7 @@ import { makeLife } from './life.js';
 import { makeTags } from './markers.js';
 
 const DISTRICTS = ['bazaar', 'farm', 'granary', 'barracks'];
-const PITCH = 0.9, YAW = -0.3, DIST = 700;
+const PITCH = 0.8, YAW = -0.3, DIST = 700;
 const QUALITY = {
   low: { dpr: 1, shadows: 0, fps: 30, aa: false, lite: true },
   mid: { dpr: 1.5, shadows: 1024, fps: 30, aa: true },
@@ -37,6 +37,20 @@ function dense(pts, step) {
 
 // Everything that does not change with the state: roads, water, wall, squares, gardens, mosques, landmark.
 function staticTown(g, L, hf, side, T) {
+  // the town's own ground: a clean disc that ends under the wall (the terrain mesh is coarser than the wall line)
+  const wet = L.spec.setting === 'gorgan', n = L.rw.length, fr = [0, 0.3, 0.55, 0.78, 1];
+  const ca = wet ? C(PAL.meadow, 1, PAL.plainWarm, 0.45) : C(PAL.plainWarm, 1, PAL.adobeLight, 0.5), cb = wet ? C(PAL.oasis, 1, PAL.plainWarm, 0.4) : C(PAL.apricot, 1, PAL.adobeLight, 0.35);
+  for (let i = 0; i < n; i++) {
+    const a0 = -Math.PI + (i / n) * Math.PI * 2, a1 = -Math.PI + ((i + 1) / n) * Math.PI * 2, r0 = L.rw[i] + 0.3, r1 = L.rw[(i + 1) % n] + 0.3;
+    for (let k = 0; k < fr.length - 1; k++) {
+      const P = (a, r, f) => [Math.cos(a) * r * f, 0.012, Math.sin(a) * r * f];
+      const p = [P(a0, r0, fr[k]), P(a1, r1, fr[k]), P(a1, r1, fr[k + 1]), P(a0, r0, fr[k + 1])];
+      const cx = (p[0][0] + p[2][0]) / 2, cz = (p[0][2] + p[2][2]) / 2;
+      const t = 0.5 + 0.25 * Math.sin(cx * 0.13 + 2 * Math.sin(cz * 0.09)) + 0.25 * Math.sin(cz * 0.11 + cx * 0.05);
+      const c = new THREE.Color().copy(ca).lerp(cb, t).multiplyScalar(0.975 + 0.05 * t);
+      g.poly(k ? p : [p[0], p[2], p[3]], c, 'up');
+    }
+  }
   const col = { main: C(PAL.roadImproved, 1, PAL.plaster, 0.25), street: C(PAL.roadImproved, 0.98, PAL.road, 0.22), lane: C(PAL.roadImproved, 0.97, PAL.plainWarm, 0.45) };
   for (const r of L.roads) g.ribbon(r.pts, r.w, r.kind === 'lane' ? 0.03 : r.kind === 'street' ? 0.045 : 0.06, col[r.kind]);
   const B = L.sites.bazaar, mp = L.roads[0].pts, mw = L.roads[0].w, xEnd = B.x1 - B.Lb[3] - 2;
@@ -117,6 +131,8 @@ export function initCityView(container) {
     staticTown(g, L, hf, side, (k, x, z, s) => extraTrees.push([k, x, z, s]));
     town.add(cast(new THREE.Mesh(g.geometry(), mat)));
 
+    // houses (and courtyard trees) standing where a district will grow are hidden once it does
+    const movable = [];
     const byV = [[], [], [], [], []];
     for (const h of L.houses) byV[h[0]].push(h);
     byV.forEach((list, v) => {
@@ -125,20 +141,22 @@ export function initCityView(container) {
       list.forEach((h, i) => {
         M.compose(P.set(h[1], 0, h[2]), Q.setFromAxisAngle(Y, h[3]), SC.setScalar(h[4]));
         im.setMatrixAt(i, M); im.setColorAt(i, TC.setRGB(...TINTS[h[5]]));
+        if (h[7]) movable.push({ m: im, i, M: M.clone(), d: DISTRICTS[h[6]], L: h[7], shown: true });
       });
       town.add(cast(im));
     });
     const treeList = [[], [], []];
-    for (const [k, x, z, s] of L.trees.concat(extraTrees)) treeList[k].push([x, Math.hypot(x, z) > L.R ? hf(x, z) : 0, z, s]);
+    for (const [k, x, z, s, dd, dl] of L.trees.concat(extraTrees)) treeList[k].push([x, Math.hypot(x, z) > L.R ? hf(x, z) : 0, z, s, dd, dl]);
     for (const [X, y, Z, k, s] of G.trees) { const [x, z] = G.gr.F.toLocal(X, Z); treeList[k].push([x, y, z, s]); }
     let nTrees = 0;
     treeList.forEach((list, k) => {
       if (!list.length) return;
       const im = new THREE.InstancedMesh(Mo.treeGeo(k), mat, list.length);
-      list.forEach(([x, y, z, s], i) => {
+      list.forEach(([x, y, z, s, dd, dl], i) => {
         const j = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453, f = j - Math.floor(j);
         M.compose(P.set(x, y, z), Q.setFromAxisAngle(Y, f * 6.28), SC.set(s, s * (0.92 + f * 0.16), s));
         im.setMatrixAt(i, M); im.setColorAt(i, TC.setRGB(0.92 + f * 0.14, 0.95 + f * 0.1, 0.92 + f * 0.08));
+        if (dl) movable.push({ m: im, i, M: M.clone(), d: DISTRICTS[dd], L: dl, shown: true });
       });
       nTrees += list.length;
       town.add(cast(im));
@@ -163,6 +181,7 @@ export function initCityView(container) {
       else sp = L.fieldAnchor;
       const std = cast(new THREE.Mesh(Mo.standardGeo(b, STANDARD_H[b]), mat));
       std.position.set(sp[0], b === 'farm' ? hf(sp[0], sp[1]) : 0, sp[1]);
+      std.scale.set(spec.mirror ? -1.6 : 1.6, 1.6, 1.6);   // keep the glyph readable when the town is mirrored
       town.add(std);
       D[b] = { site, levels, std, scaffold: null, scaffoldKey: '', level: undefined, grownAt: -1e9 };
     }
@@ -197,7 +216,7 @@ export function initCityView(container) {
 
     stat.buildMs = Math.round(performance.now() - t0);
     return {
-      id, spec, L, G, renderer, canvas, scene, camera, viewDir, town, mat, D, life, tags, sun, q, nTrees,
+      id, spec, L, G, renderer, canvas, scene, camera, viewDir, town, mat, D, life, tags, sun, q, nTrees, movable,
       target: new THREE.Vector3(), home: null, u0: 1, zmax: 4, t: 0, last: 0, raf: 0, fly: null, anims: [],
       interval: 1000 / q.fps, frames: 0, fpsT: 0, sel: null,
     };
@@ -217,12 +236,16 @@ export function initCityView(container) {
     const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
     const pts = [];
     for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; pts.push([Math.cos(a) * L.R * 1.04, 0, Math.sin(a) * L.R * 1.04], [Math.cos(a) * L.R, 5, Math.sin(a) * L.R]); }
-    const fb = L.sites.farm.rects[3];
+    const fb = L.sites.farm.rects[1];
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) pts.push([fb[0] + (sx * fb[2]) / 2, 0, fb[1] + (sz * fb[3]) / 2]);
     pts.push([L.lm.x, L.lm.h + 4, L.lm.z]);
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     const v = new THREE.Vector3();
-    for (const p of pts) { v.set(...p).applyMatrix4(town.matrixWorld); const px = v.dot(right), py = v.dot(up); x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py); }
+    const add = () => { const px = v.dot(right), py = v.dot(up); x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py); };
+    for (const p of pts) { v.set(...p).applyMatrix4(town.matrixWorld); add(); }
+    // the backdrop (mountain foot, hills) belongs in the picture: the town sits under it
+    const [fd, fh] = S.G.gr.cfg.frame;
+    v.set(0, fh, -(L.R + fd)); add();
     S.u0 = Math.max((x1 - x0) / aw, (y1 - y0 + 6) / ah) * 1.04;
     S.zmax = Math.max(3, S.u0 / 0.045);
     camera.left = (-S.u0 * w) / 2; camera.right = (S.u0 * w) / 2; camera.top = (S.u0 * h) / 2; camera.bottom = (-S.u0 * h) / 2;
@@ -354,6 +377,7 @@ export function initCityView(container) {
     if (!S) return;
     const cs = cityState();
     const cur = cs ? cs.b : { bazaar: 1, farm: 1, granary: 1, barracks: 1 };
+    const taken = {};   // how far each district reaches now (a building site clears its plot first)
     for (const b of DISTRICTS) {
       const d = S.D[b], lv = Math.max(0, Math.min(3, cur[b] | 0));
       d.levels.forEach((m, k) => { m.visible = k === lv; });
@@ -361,8 +385,16 @@ export function initCityView(container) {
       if (prev !== undefined && lv > prev) grow(b);
       const building = !!(cs && cs.build && cs.build.b === b);
       scaffold(b, building ? Math.min(3, lv + 1) : 0);
+      d.std.visible = lv > 0 || building;
       S.tags.set(b, lv, building);
+      taken[b] = building ? lv + 1 : lv;
     }
+    const Z0 = new THREE.Matrix4().makeScale(0, 0, 0), dirty = new Set();
+    for (const mv of S.movable) {
+      const show = taken[mv.d] < mv.L;
+      if (show !== mv.shown) { mv.shown = show; mv.m.setMatrixAt(mv.i, show ? mv.M : Z0); dirty.add(mv.m); }
+    }
+    for (const m of dirty) m.instanceMatrix.needsUpdate = true;
     if (report && report.steps) for (const s of report.steps) if (s.k === 'built' && s.city === S.id && S.D[s.b] && S.D[s.b].level === s.level) grow(s.b);
     let men = 0, low = false;
     const st = app.game && app.game.state;
@@ -386,11 +418,13 @@ export function initCityView(container) {
       bazaar: [L.sites.bazaar.x, 7.2, 0], granary: [L.sites.granary.x, 6.4, L.sites.granary.z], barracks: [L.sites.barracks.x, 4.6, L.sites.barracks.z],
       farm: [L.sites.farm.x, 1.5, L.sites.farm.z], court: L.gov ? [L.gov.x, 7, L.gov.z] : [L.lm.x, L.lm.h + 1, L.lm.z],
     };
+    const list = [];
     for (const [b, a] of Object.entries(anchors)) {
       v3.set(...a); town.localToWorld(v3); v3.project(camera);
       const x = ((v3.x + 1) / 2) * w, y = ((1 - v3.y) / 2) * h;
-      tags.place(b, x, y, x > insets.left + 20 && x < w - insets.right - 20 && y > insets.top + 34 && y < h - insets.bottom - 4);
+      list.push({ b, x, y, visible: x > insets.left + 20 && x < w - insets.right - 20 && y > insets.top + 34 && y < h - insets.bottom - 4 });
     }
+    tags.placeAll(list);
   }
   function frame(now) {
     if (!S) return;
@@ -474,7 +508,7 @@ export function initCityView(container) {
   app.on('state', () => S && sync());
   app.on('turn:done', rep => S && sync(rep));
   app.on('settings', () => { if (S) { const id = S.id; teardown(); open(id); } });
-  app.on('city:focus', e => S && e && focus(e.b));
+  app.on('city:focus', e => { if (S && e && (!e.city || e.city === S.id)) focus(e.b); });
   app.on('game', g => { if (!g && S) close(); });
 
   return {

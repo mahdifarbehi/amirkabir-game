@@ -65,7 +65,7 @@ export function createArmies(material, heightAt) {
     const r = recs.get(id); if (!r) return;
     r.x = x; r.z = z; r.ry = ry;
     const M = mesh[r.side], c = Math.cos(ry), s = Math.sin(ry);
-    const cols = Math.min(8, Math.max(1, Math.ceil(Math.sqrt(r.nI * 2)))), rows = Math.ceil(r.nI / cols);
+    const cols = t ? Math.min(4, Math.max(1, r.nI)) : Math.min(8, Math.max(1, Math.ceil(Math.sqrt(r.nI * 2)))), rows = Math.ceil(r.nI / cols);
     const flat = r.flat;
     let a = M.inf.instanceMatrix.array;
     for (let i = 0; i < r.nI; i++) {
@@ -76,7 +76,7 @@ export function createArmies(material, heightAt) {
     a = M.cav.instanceMatrix.array;
     const back = -rows * 0.24 - 0.2;
     for (let i = 0; i < r.nC; i++) {
-      const lx = ((i % 6) - (Math.min(6, r.nC) - 1) / 2) * 0.36, lz = back - ((i / 6) | 0) * 0.5;
+      const cc = t ? 2 : 6, lx = ((i % cc) - (Math.min(cc, r.nC) - 1) / 2) * 0.36, lz = back - ((i / cc) | 0) * 0.5;
       const wx = x + lx * c + lz * s, wz = z - lx * s + lz * c;
       put(a, r.oC + i, wx, (flat ? 0.06 : heightAt(wx, wz) + 0.1) + (t ? Math.abs(Math.sin(t * 7 + i * 2.1)) * 0.045 : 0), wz, ry, grow);
     }
@@ -85,7 +85,7 @@ export function createArmies(material, heightAt) {
       const lx = (i - (r.nG - 1) / 2) * 0.5, lz = 0.55, wx = x + lx * c + lz * s, wz = z - lx * s + lz * c;
       put(a, r.oG + i, wx, flat ? 0.06 : heightAt(wx, wz) + 0.1, wz, ry, grow);
     }
-    const bx = x + (-cols * 0.1 - 0.3) * c + 0.2 * s, bz = z - (-cols * 0.1 - 0.3) * s + 0.2 * c;
+    const bx = x + (-cols * 0.1 - 0.3) * c + 0.35 * s, bz = z - (-cols * 0.1 - 0.3) * s + 0.35 * c;
     r.bx = bx; r.bz = bz; r.by = flat ? 0.06 : heightAt(bx, bz) + 0.1;
     put(M.ban.instanceMatrix.array, r.oB, bx, r.by, bz, 0, bannerScale * (0.55 + 0.45 * grow));
     M.inf.instanceMatrix.needsUpdate = M.cav.instanceMatrix.needsUpdate = M.art.instanceMatrix.needsUpdate = M.ban.instanceMatrix.needsUpdate = true;

@@ -6,9 +6,9 @@ import { CITIES, ROADS, KHANS, UNITS, BUILDINGS, FARM_SEASON, seasonOf, cityById
 // 'active' = the full Salar of DESIGN.md (relief, retake, regrowth). sortie: defenders sally out only when their
 // field power is this many times the besiegers' (null = never).
 export const DIFF = {
-  easy:   { fa: 'آرام',   gold: 1000, enemy: 0.8,  drift: 0,   driftFrom: 99, gift: 0.8,  support: -5, court: 320, maxTurns: 48, ai: 'none',   sortie: null, regen: 0 },
-  normal: { fa: 'متعادل', gold: 750,  enemy: 1.0,  drift: 1.0, driftFrom: 8,  gift: 1.0,  support: 0,  court: 360, maxTurns: 36, ai: 'once',   sortie: 1.6,  regen: 0.5 },
-  hard:   { fa: 'دشوار',  gold: 550,  enemy: 1.2,  drift: 1.2, driftFrom: 6,  gift: 1.2,  support: 5,  court: 360, maxTurns: 36, ai: 'active', sortie: 1.15, regen: 1 },
+  easy:   { fa: 'آرام',   gold: 1000, enemy: 0.8,  drift: 0,   driftFrom: 99, gift: 0.8,  giftRise: 0,    riders: 0.5,  support: -5, court: 320, maxTurns: 48, ai: 'none',   sortie: null, regen: 0 },
+  normal: { fa: 'متعادل', gold: 750,  enemy: 1.0,  drift: 1.0, driftFrom: 8,  gift: 1.0,  giftRise: 0.01, riders: 0.5,  support: 0,  court: 360, maxTurns: 36, ai: 'once',   sortie: 1.6,  regen: 0.5 },
+  hard:   { fa: 'دشوار',  gold: 550,  enemy: 1.2,  drift: 1.2, driftFrom: 6,  gift: 1.2,  giftRise: 0.04, riders: 0.25, support: 5,  court: 360, maxTurns: 36, ai: 'active', sortie: 1.15, regen: 1 },
 };
 export const TAX = { 1: 50, 2: 90, 3: 200 };          // tomans a month from each held town, by tier
 export const BAZAAR_RATE = 60;                         // per bazaar level x trade x tier factor
@@ -76,9 +76,12 @@ export function power(s, a, o = {}) {
   return p;
 }
 export const sumPower = (s, list, o) => list.reduce((t, a) => t + power(s, a, o), 0);
+// Storming walls is hard: any wall adds 0.5 on top of 0.5 per level of wall; every 2 guns take 0.25 off (0.3 with
+// the arsenal), never below x1. Without guns, 2,500 men do not take a town of 1,500 behind one wall.
 export function wallMult(s, cityId, attackerGuns = 0) {
-  const w = 1 + 0.4 * cityById[cityId].walls;
-  const cut = (s.reforms.arsenal ? 0.25 : 0.2) * Math.floor(attackerGuns / 2);
+  const walls = cityById[cityId].walls;
+  const w = 1 + 0.5 * walls + (walls > 0 ? 0.5 : 0);
+  const cut = (s.reforms.arsenal ? 0.3 : 0.25) * Math.floor(attackerGuns / 2);
   return Math.max(1, w - cut);
 }
 export function militiaOf(s, id) { return s.cities[id].owner === 'gov' ? cityById[id].tier * MILITIA : 0; }
@@ -92,8 +95,8 @@ export function oddsOf(ratio) {
 }
 
 // ---- movement ----
-export function mpOf(a, m) {
-  let mp = a.inf === 0 && a.art === 0 && a.cav > 0 ? 3 : 2;
+export function mpOf(a, m) {      // 3 a month (4 if all horse), one less in winter
+  let mp = a.inf === 0 && a.art === 0 && a.cav > 0 ? 4 : 3;
   if (isWinter(m)) mp -= 1;
   return Math.max(1, mp);
 }
@@ -165,9 +168,11 @@ export function supplyAt(s, node) {
 }
 
 // ---- economy ----
-export const bazaarOut = (id, lvl) => Math.round(lvl * BAZAAR_RATE * cityById[id].trade * TIER_F[cityById[id].tier]);
-export const farmOut = (id, lvl, season) => Math.round(lvl * FARM_RATE * cityById[id].fertility * FARM_SEASON[season]);
-export const farmAvg = (id, lvl) => Math.round(lvl * FARM_RATE * cityById[id].fertility);   // the year's monthly mean
+// higher levels yield more than the first, so a level-3 bazaar or farm is worth its price
+export const LEVEL_YIELD = [0, 1, 2.2, 3.6];
+export const bazaarOut = (id, lvl) => Math.round(LEVEL_YIELD[lvl] * BAZAAR_RATE * cityById[id].trade * TIER_F[cityById[id].tier]);
+export const farmOut = (id, lvl, season) => Math.round(LEVEL_YIELD[lvl] * FARM_RATE * cityById[id].fertility * FARM_SEASON[season]);
+export const farmAvg = (id, lvl) => Math.round(LEVEL_YIELD[lvl] * FARM_RATE * cityById[id].fertility);   // the year's monthly mean
 export const upkeepOf = a => Math.round(a.inf * UNITS.inf.upkeep + a.cav * UNITS.cav.upkeep + a.art * UNITS.art.upkeep);
 export const eatsOf = a => Math.round(a.inf * UNITS.inf.grain + a.cav * UNITS.cav.grain + a.art * UNITS.art.grain);
 export function grainCap(s) {
@@ -242,3 +247,24 @@ export function supportDrop(s, id) {
 }
 
 
+
+// Prosperity: what the Amir built. Buildings in held towns, caravanserai roads, reforms, towns won without blood.
+export const PROSPERITY_LABELS = [
+  { min: 70, fa: 'آباد و پررونق' }, { min: 50, fa: 'آباد' }, { min: 30, fa: 'رو به آبادانی' },
+  { min: 15, fa: 'نخستین سامان' }, { min: -1, fa: 'کشوری خسته' },
+];
+export function prosperityOf(s) {
+  let lv = 0, lvMax = 0;
+  for (const c of CITIES) { const m = maxLevel(c.id) * 4; lvMax += m; if (s.cities[c.id].owner === 'gov') { const b = s.cities[c.id].b; lv += b.bazaar + b.farm + b.granary + b.barracks; } }
+  const roads = Object.values(s.roads).filter(r => r.improved).length;
+  const reforms = REFORM_IDS.filter(id => s.reforms[id]).length;
+  const bloodless = Math.min(10, (s.stats && s.stats.bloodless) || 0);
+  const parts = [
+    { id: 'buildings', fa: 'بناهای شهرهای دولت', value: Math.round(50 * lv / lvMax), max: 50 },
+    { id: 'roads', fa: 'راه‌های کاروانسرادار', value: Math.round(15 * roads / ROADS.length), max: 15 },
+    { id: 'reforms', fa: 'اصلاحات', value: Math.round(20 * reforms / REFORM_IDS.length), max: 20 },
+    { id: 'bloodless', fa: 'شهرهای گشوده بی‌خون‌ریزی', value: Math.round(15 * bloodless / 10), max: 15 },
+  ];
+  const score = parts.reduce((t, p) => t + p.value, 0);
+  return { score, max: 100, label: PROSPERITY_LABELS.find(l => score >= l.min).fa, parts: parts.map(p => ({ id: p.id, fa: p.fa, value: p.value, max: p.max })) };
+}

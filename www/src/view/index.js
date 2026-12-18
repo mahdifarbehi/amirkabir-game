@@ -77,11 +77,11 @@ export function initView(canvas) {
   const fx = createParticles(); scene.add(fx.points);
   const haze = createHaze(CITIES.length); scene.add(haze.mesh, haze.lift);
   const clouds = createClouds(); scene.add(clouds);
-  const ringGeo = ringGeometry(0.9);
-  const ringMat = new THREE.MeshBasicMaterial({ color: PAL.goldLight, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
+  const ringGeo = ringGeometry(0.965);
+  const ringMat = new THREE.MeshBasicMaterial({ color: PAL.goldLight, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
   const selRing = new THREE.Mesh(ringGeo, ringMat); selRing.visible = false; selRing.renderOrder = 2; scene.add(selRing);
   const pulseRing = new THREE.Mesh(ringGeo, ringMat.clone()); pulseRing.visible = false; pulseRing.renderOrder = 2; scene.add(pulseRing);
-  const reachRings = new THREE.InstancedMesh(ringGeometry(0.93), new THREE.MeshBasicMaterial({ color: PAL.govLight, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }), CITIES.length);
+  const reachRings = new THREE.InstancedMesh(ringGeometry(0.955), new THREE.MeshBasicMaterial({ color: PAL.govLight, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }), CITIES.length);
   reachRings.count = 0; reachRings.frustumCulled = false; reachRings.renderOrder = 2; scene.add(reachRings);
   const B = new Builder(20000), M4 = new THREE.Matrix4();
   const labels = createLabels(document.getElementById('ui'));
@@ -114,12 +114,14 @@ export function initView(canvas) {
     shadowDirty = true;
   }
   const _w = { x: 0, z: 0 };
+  const _q = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0), _ps = new THREE.Vector3(), _sc = new THREE.Vector3();
+  const veilH = t => 0.62 + 0.14 * t.walls;
   function syncHaze() {
     let n = 0;
     for (const c of CITIES) {
       if (vis.cities[c.id].owner === 'gov' || c.id === liftingTown) continue;
-      const t = TOWN[c.id], r = t.R * 1.13;
-      M4.makeScale(r * 2, 1.5 + t.tier * 0.35, r * 2); M4.setPosition(t.x, 0.2, t.z); haze.mesh.setMatrixAt(n++, M4);
+      const t = TOWN[c.id];
+      M4.compose(_ps.set(t.x, 0.07, t.z), _q.setFromAxisAngle(_up, t.rot), _sc.set(t.R, veilH(t), t.R)); haze.mesh.setMatrixAt(n++, M4);
     }
     haze.mesh.count = n; haze.mesh.instanceMatrix.needsUpdate = true;
   }
@@ -209,6 +211,7 @@ export function initView(canvas) {
     const k2 = cam.d < 70 ? 1 : cam.d < 120 ? 1.5 : cam.d < 200 ? 2.3 : cam.d < 330 ? 3.4 : 4.8;
     if (k2 !== roadK) { roadK = k2; rebuildRoads(); syncSelection(); }
     armies.setBannerScale(clamp(cam.d / 60, 1, 5.5));
+    labels.setFar(cam.d > 330);
     if (Q.shadow) {
       const E = clamp(upp * W * 0.7, 26, 420);
       if (shadowDirty || abs(tx - sh.x) + abs(tz - sh.z) > E * 0.15 || abs(E - sh.e) > sh.e * 0.2) {
@@ -305,7 +308,7 @@ export function initView(canvas) {
         const t = TOWN[c.id], v = vis.cities[c.id];
         let hungry = false;
         for (const id in vis.armies) { const a = vis.armies[id]; if (a.at === c.id && a.side === 'gov' && !a.supplied) hungry = true; }
-        labels.city(c.id, { name: c.fa, owner: v.owner, tier: c.tier, x: t.x, y: 0, z: t.z - t.R * 1.04 - 0.8, sel: s.type === 'city' && s.id === c.id,
+        labels.city(c.id, { name: c.fa, owner: v.owner, tier: c.tier, x: t.x, y: 0, z: t.z - t.R * 1.04 - 0.8, z2: t.z + t.R * 1.1 + 1, sel: s.type === 'city' && s.id === c.id,
           marks: { build: !!v.build, siege: !!v.siege, hungry }, dim: !!reach && !reach[c.id], reach: !!reach && !!reach[c.id], turns: reach && reach[c.id] ? reach[c.id].turns : 0 });
       }
       for (const id in vis.armies) {
@@ -316,11 +319,12 @@ export function initView(canvas) {
       if (cam.d < 105) for (const c of CITIES) {
         const v = vis.cities[c.id], e = towns[c.id], t = TOWN[c.id]; if (v.owner !== 'gov' || !e) continue;
         if (hypot(t.x - cam.fx, t.z - cam.fz) > cam.d * 1.4 + t.R) continue;
-        for (const b in e.sites) { const p = e.sites[b]; toWorld(t, p[0], p[2], _w); labels.site(c.id + ':' + b, { city: c.id, b, level: v.b[b] | 0, building: !!(v.build && v.build.b === b), x: _w.x, y: p[1], z: _w.z }); }
+        for (const b in e.sites) { const p = e.sites[b]; if (!(v.b[b] > 0) && !(v.build && v.build.b === b)) continue; toWorld(t, p[0], p[2], _w); labels.site(c.id + ':' + b, { city: c.id, b, level: v.b[b] | 0, building: !!(v.build && v.build.b === b), x: _w.x, y: p[1], z: _w.z }); }
       }
       void st;
     }
     labels.end();
+    labelsDirty = true;
   }
 
   // ---- input -----------------------------------------------------------------------------------------
@@ -334,7 +338,7 @@ export function initView(canvas) {
   }
   function onDown(e) {
     if (vis.menu) return;
-    canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId);
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* synthetic or lost pointer */ }
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (ptrs.size === 1) { dragging = true; tapOk = true; downX = e.clientX; downY = e.clientY; downT = performance.now(); cam.vx = cam.vz = 0; }
     else { tapOk = false; pinch = 0; }
@@ -435,8 +439,8 @@ export function initView(canvas) {
   const playback = createPlayback({
     vis, TOWN, heightAt, armies, fx, copyArmy, rebuildTown, rebuildRoads, syncArmies, syncHaze, layoutArmies, onScreen, flyTo,
     camDist: () => cam.gd, pulse(x, z, r, colour) { pulseRing.visible = true; pulseRing.position.set(x, 0.18, z); pulseRing.userData.r = r; pulseRing.userData.t = 0; pulseRing.material.color.set(colour || PAL.goldLight); },
-    lift(id, on) { liftingTown = on ? id : null; const t = TOWN[id]; haze.lift.visible = on; if (on && t) { haze.lift.position.set(t.x, 0.2, t.z); haze.lift.scale.set(t.R * 2.26, 1.5 + t.tier * 0.35, t.R * 2.26); haze.lift.material.opacity = 1; } syncHaze(); },
-    liftSet(u) { haze.lift.material.opacity = max(0, 1 - u); haze.lift.position.y = 0.2 + u * 3.5; haze.lift.scale.y = (1.9 + u * 1.5); },
+    lift(id, on) { liftingTown = on ? id : null; const t = TOWN[id]; haze.lift.visible = on; if (on && t) { haze.lift.position.set(t.x, 0.07, t.z); haze.lift.rotation.y = t.rot; haze.lift.scale.set(t.R, veilH(t), t.R); haze.lift.userData.h = veilH(t); haze.lift.material.opacity = 1; } syncHaze(); },
+    liftSet(u) { haze.lift.material.opacity = max(0, 1 - u); haze.lift.position.y = 0.07 + u * 2.6; haze.lift.scale.y = (haze.lift.userData.h || 0.8) * (1 + u * 1.6); },
     popMesh: (() => { const m = new THREE.Mesh(new THREE.BufferGeometry(), mat); m.visible = false; m.castShadow = true; scene.add(m); return m; })(),
     done() { syncAll(); app.turnPlayed(); },
     markLabels() { labelsDirty = true; labelSetDirty = true; }, markShadow() { shadowDirty = true; },
@@ -471,7 +475,7 @@ export function initView(canvas) {
       menuT += dt; cam.gd = 150; cam.gx = -70 + 150 * sin(menuT * 0.021); cam.gz = -8 + 34 * sin(menuT * 0.033 + 1); cam.vx = cam.vz = 0;
     }
     applyCamera(dt);
-    playback.update(dt, time);
+    playback.update(min(0.5, el / 1000), time);
     life.update(dt, time);
     fx.update(dt, H / (2 * tan(FOV * PI / 360)));
     if (selRing.visible) selRing.scale.setScalar(selRing.userData.base * (1 + 0.03 * sin(time * 3)));

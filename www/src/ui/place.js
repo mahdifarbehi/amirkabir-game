@@ -1,6 +1,6 @@
 // Contents of the right-side panel for a selected place: government city, rebel city, khan city, army, road.
 // Pure rendering to HTML strings; taps are handled by panel.js through data-a attributes.
-import { app, esc, n, sn, sim, can, st, arr, cityFa, cityData, meter, monthsFa, btn, D, SIDE_FA, STANCE_FA, ODDS_FA, ODDS_TONE, BUILD_ORDER, UNIT_ORDER, toneOf, pct } from './util.js';
+import { app, esc, n, sn, sim, can, st, arr, cityFa, cityData, meter, monthsFa, btn, D, ADVISOR, SIDE_FA, STANCE_FA, ODDS_FA, ODDS_TONE, BUILD_ORDER, UNIT_ORDER, toneOf, pct } from './util.js';
 import { ic } from './icons.js';
 
 const BCOLOR = { bazaar: 'saffron', farm: 'field', granary: 'mud', barracks: 'indigo' };
@@ -33,8 +33,12 @@ export function cityModel(id) {
   return { s, c: c || {}, d, info };
 }
 
+// which building row is opened for details ('city:b'); kept across re-renders
+export const rowState = { open: '' };
+const shortText = t => String(t || '').split(/ \(|؛/)[0].trim();
+
 function buildingCards(id, m) {
-  const { c, d, info } = m;
+  const { s, c, d, info } = m;
   const maxL = d.tier === 1 ? 2 : 3;
   const infoB = info.buildings;
   const get = b => (Array.isArray(infoB) ? infoB.find(x => x && (x.b === b || x.id === b)) : infoB && infoB[b]) || {};
@@ -50,28 +54,49 @@ function buildingCards(id, m) {
     const turns = (nx && (nx.turns || nx.months)) || (level < max && B.turns ? B.turns[level] : null);
     const effect = (nx && (nx.effect || nx.fa)) || bi.effect || bi.nextEffect || (chk.info && chk.info.effect) || '';
     const now = bi.now || bi.current || '';
-    let act;
+    const open = rowState.open === `${id}:${b}`;
+    let right = '', meta = '', why = '';
     if (building) {
       const left = building.left != null ? building.left : building.turns;
-      act = `<div class="progress">${ic('hourglass')}<span>در حال ساخت: سطح ${n(level + 1)} · ${left > 1 ? monthsFa(left) + ' مانده' : 'ماه بعد آماده است'}</span></div>`;
+      right = `<span class="bstate">${ic('hourglass')}<span>${left > 1 ? monthsFa(left) : 'ماه بعد'}</span></span>`;
+      meta = `<span class="mbusy">در حال ساخت: درجهٔ ${n(level + 1)}${effect ? ` · ${esc(shortText(effect))}` : ''}</span>`;
     } else if (level >= max) {
-      act = `<div class="done">${ic('check')}<span>به بالاترین سطح رسیده است.</span></div>`;
+      right = `<span class="bstate done">${ic('check')}</span>`;
+      meta = '<span>به بالاترین درجه رسیده است.</span>';
     } else {
-      const label = level === 0 ? `ساختن ${esc(B.fa)}` : `ارتقا به سطح ${n(level + 1)}`;
-      act = `<div class="next-lvl">${effect ? `<p class="eff">${esc(effect)}</p>` : ''}${costLine(cost, turns)}
-        ${btn(`${ic('seal')}<span>${label}</span>`, `data-a="build" data-city="${id}" data-b="${b}" data-coach="build-${b}"`, 'seal', chk.ok ? '' : (chk.reason || 'اکنون ممکن نیست.'))}
-        ${chk.ok ? '' : `<p class="why">${ic('info')}${esc(chk.reason || '')}</p>`}</div>`;
+      const label = level === 0 ? 'بساز' : 'ارتقا';
+      const reason = chk.ok ? '' : (chk.reason || 'اکنون ممکن نیست.');
+      right = btn(`${ic('seal')}<span>${label}</span>`, `data-a="build" data-city="${id}" data-b="${b}" data-coach="build-${b}"`, 'seal tiny', reason);
+      const parts = [];
+      if (effect) parts.push(`<span class="eff">${esc(shortText(effect))}</span>`);
+      if (cost && cost.gold) parts.push(`<span class="c">${ic('coins')}${n(cost.gold)} تومان</span>`);
+      if (turns) parts.push(`<span class="c">${ic('hourglass')}${monthsFa(turns)}</span>`);
+      meta = parts.join('');
+      // "one build at a time" is said once above the rows; other reasons are said on the row
+      if (!chk.ok && !c.build) {
+        const short = cost && cost.gold && s && s.gold < cost.gold ? `خزانه ${n(cost.gold - s.gold)} تومان کم دارد.` : shortText(reason);
+        why = `<p class="why">${ic('lock')}<span>${esc(short)}</span></p>`;
+      }
     }
-    return `<article class="bcard ${BCOLOR[b]}${building ? ' busy' : ''}" data-bcard="${b}">
-      <header><span class="bicon">${ic(b)}</span><span class="bt"><b>${esc(B.fa)}</b><small>${esc(bi.job || B.job || '')}</small></span>${pips(level, max)}</header>
-      ${now ? `<p class="now">${esc(now)}</p>` : ''}${act}</article>`;
+    const more = open ? `<div class="more">
+        ${B.job || bi.job ? `<p><b>کارش:</b> ${esc(bi.job || B.job)}</p>` : ''}
+        ${now ? `<p><b>اکنون:</b> ${esc(now)}</p>` : ''}
+        ${effect && level < max ? `<p><b>درجهٔ بعد:</b> ${esc(effect)}</p>` : ''}
+        ${!chk.ok && !building && level < max && chk.reason ? `<p class="why">${ic('info')}<span>${esc(chk.reason)}</span></p>` : ''}
+      </div>` : '';
+    return `<article class="brow ${BCOLOR[b]}${building ? ' busy' : ''}${open ? ' open' : ''}" data-bcard="${b}" aria-expanded="${open}">
+      <span class="bicon">${ic(b)}</span>
+      <span class="bt"><b>${esc(B.fa)}</b>${pips(level, max)}${ic('back', 'tog')}</span>
+      ${right}
+      <p class="meta">${meta}</p>${why}${more}</article>`;
   }).join('');
 }
 
 function recruitBlock(id, m) {
-  const { c, info } = m;
+  const { s, c, info } = m;
   const opts = arr(info.recruit);
-  const rows = UNIT_ORDER.map(u => {
+  const bar = (c.b && c.b.barracks) || 0;
+  const tiles = UNIT_ORDER.map(u => {
     const U = (D.UNITS && D.UNITS[u]) || { fa: u, batch: 0 };
     const o = opts.find(x => x && (x.u === u || x.id === u)) || {};
     const chk = can({ t: 'recruit', city: id, u });
@@ -80,17 +105,71 @@ function recruitBlock(id, m) {
     const up = o.upkeep != null ? o.upkeep : Math.round(batch * (U.upkeep || 0));
     const eats = o.eats != null ? o.eats : Math.round(batch * (U.grain || 0));
     const why = chk.ok ? '' : (chk.reason || o.reason || 'اکنون ممکن نیست.');
-    return `<div class="unit">
-      <span class="uicon">${ic(u)}</span>
-      <span class="ut"><b>${n(batch)} ${esc(U.short || U.fa)}</b>
-        <small>${cost && cost.gold ? `${n(cost.gold)} تومان یک‌جا` : ''} · ماهانه ${n(up)} تومان و ${n(eats)} خروار</small>
-        ${why ? `<small class="why">${esc(why)}</small>` : ''}</span>
-      ${btn(`${ic('plus')}<span>بگیر</span>`, `data-a="recruit" data-city="${id}" data-u="${u}" data-coach="recruit-${u}"`, 'seal small', why)}
-    </div>`;
+    const needs = o.needs != null ? o.needs : U.needs;
+    let short = '';
+    if (why) {
+      if (needs && bar < needs) short = bar === 0 ? 'سربازخانه ندارد' : `سربازخانهٔ درجهٔ ${n(needs)}`;
+      else if (arr(c.queue).length >= bar && bar > 0) short = 'این ماه پر است';
+      else if (cost && cost.gold && s && s.gold < cost.gold) short = `${n(cost.gold - s.gold)} تومان کم`;
+      else short = shortText(why);
+    }
+    return `<button type="button" class="utile${why ? ' off' : ''}" data-a="recruit" data-city="${id}" data-u="${u}" data-coach="recruit-${u}"${why ? ` aria-disabled="true" data-why="${esc(why)}"` : ''}>
+      <span class="un">${ic(u)}<b>${n(batch)} ${esc(U.short || U.fa)}</b></span>
+      <span class="uc">${cost && cost.gold ? `${n(cost.gold)} تومان` : ''}</span>
+      <small class="uu">ماهی ${ic('coins')}${n(up)} ${ic('wheat')}${n(eats)}</small>
+      ${why ? `<small class="ur">${ic('lock')}${esc(short)}</small>` : `<small class="ug">${ic('plus')}بگیر</small>`}
+    </button>`;
   }).join('');
   const q = arr(c.queue);
   const queue = q.length ? `<p class="queue">${ic('hourglass')}<span>ماه بعد آماده می‌شوند: ${q.map(x => `${n(x.n)} ${esc((D.UNITS[x.u] || {}).short || x.u)}`).join('، ')}</span></p>` : '';
-  return `<section class="sec"><h3>${ic('barracks')} سربازگیری</h3>${rows}${queue}</section>`;
+  return `<section class="sec"><h3>${ic('barracks')} سربازگیری <small>یک‌جا · نگه‌داری ماهانه</small></h3><div class="utiles">${tiles}</div>${queue}</section>`;
+}
+
+// ---------------------------------------------------------------- advisors' letters (month end and court)
+// r: { who, tone, title, text, detail?, minor?, action?, actionLabel?, cityId?, armyId? }
+export function letterHtml(r, i, opt = {}) {
+  const adv = ADVISOR[r.who] || { fa: r.who || 'دربار', icon: 'scroll' };
+  const where = r.cityId ? `data-city="${esc(r.cityId)}"` : r.armyId ? `data-army="${esc(r.armyId)}"` : '';
+  const act = r.action && r.action.t
+    ? (opt.done ? `<p class="ok">${ic('check')}<span>فرمانش داده شد.</span></p>` : remedyBtn(r.action, r.actionLabel))
+    : '';
+  const det = r.detail ? (opt.open ? `<p class="detail">${esc(r.detail)}</p>` : `<button type="button" class="more-btn" data-a="more" data-i="${i}">بیشتر بخوان</button>`) : '';
+  return `<div class="letter tone-${toneOf(r.tone)}${where ? ' has-place' : ''}" data-i="${i}" ${where ? `data-a="goto" ${where} role="button" tabindex="0"` : ''} style="--i:${i}">
+    <span class="medal">${ic(adv.icon)}</span>
+    <div class="lt"><small>${esc(adv.fa)}${adv.role ? ` · ${esc(adv.role)}` : ''}</small>${r.title ? `<b>${esc(r.title)}</b>` : ''}<span>${esc(r.text || '')}</span>${det}${act ? `<div class="lact">${act}</div>` : ''}</div>
+    ${where ? `<span class="go" aria-hidden="true">${ic('eye')}</span>` : ''}</div>`;
+}
+export function minorHtml(r) {
+  const adv = ADVISOR[r.who] || { fa: '', icon: 'scroll' };
+  return `<p class="minor tone-${toneOf(r.tone)}">${ic(adv.icon)}<span>${r.title ? `<b>${esc(r.title)}:</b> ` : ''}${esc(r.text || '')}</span></p>`;
+}
+
+// ---------------------------------------------------------------- one-tap remedies
+// A sim item (advice, report, objective suggestion) may carry a ready action. We show it as a seal
+// that does it; the label comes from the sim when given, else we name it here. Cost is shown before the tap.
+export function actionLabel(a) {
+  if (!a) return '';
+  if (a.label) return a.label;
+  const s = st() || { cities: {}, armies: {} };
+  switch (a.t) {
+    case 'build': { const B = D.BUILDINGS[a.b] || {}; const lv = ((s.cities[a.city] || {}).b || {})[a.b] || 0; return `${lv ? 'ارتقای' : 'ساختن'} ${B.fa || ''} ${cityFa(a.city)}`; }
+    case 'recruit': { const U = D.UNITS[a.u] || {}; return `${n(U.batch)} ${U.short || ''} در ${cityFa(a.city)}`; }
+    case 'reform': { const R = ((app.sim && app.sim.REFORMS) || {})[a.id] || {}; return R.fa || 'فرمان اصلاح'; }
+    case 'road': { const r = sim('roadInfo', a.road) || {}; return r.aFa ? `کاروانسرای راه ${r.aFa} و ${r.bFa}` : 'ساخت کاروانسرا'; }
+    case 'khan': { const k = (D.KHANS || {})[a.khan] || {}; return `پیشکش به ${k.fa || 'خان'}`; }
+    case 'siege': return { terms: 'فرستادن امان‌نامه', assault: 'فرمان یورش', blockade: 'ادامهٔ محاصره' }[a.mode] || 'محاصره';
+    case 'move': { const ar = s.armies[a.army]; return `${(ar && ar.name) || 'سپاه'} رو به ${cityFa(a.to)}`; }
+    default: return 'انجامش بده';
+  }
+}
+export function remedyBtn(action, label) {
+  if (!action || !action.t) return '';
+  const chk = can(action);
+  const text = String(label || actionLabel(action));
+  const g = chk.cost && (typeof chk.cost === 'number' ? chk.cost : chk.cost.gold);
+  const cost = g && !/تومان/.test(text) ? ` · ${n(g)} تومان` : '';
+  return btn(`${ic(action.t === 'move' ? 'move' : 'seal')}<span>${esc(text)}${cost}</span>`,
+    `data-a="do" data-act="${esc(JSON.stringify(action))}"`, 'seal small remedy', chk.ok ? '' : (chk.reason || 'اکنون ممکن نیست.'));
 }
 
 function armiesHere(id) {
@@ -124,8 +203,10 @@ function roadsBlock(id, m) {
 export function govCity(id) {
   const m = cityModel(id);
   const notes = '';
+  const bz = m.c.build;
+  const busy = bz ? `<p class="busyline">${ic('lock')}<span>هر شهر هر بار یک ساخت؛ ${esc((D.BUILDINGS[bz.b] || {}).fa || '')} در کار است.</span></p>` : '';
   return `${notes}
-    <section class="sec"><h3>${ic('city')} ساختمان‌ها <small>هر بار یک ساخت</small></h3><div class="bcards">${buildingCards(id, m)}</div></section>
+    <section class="sec"><h3>${ic('city')} ساختمان‌ها${bz ? '' : ' <small>هر شهر، هر بار یک ساخت</small>'}</h3>${busy}<div class="brows">${buildingCards(id, m)}</div></section>
     ${recruitBlock(id, m)}
     ${armiesHere(id)}
     ${supplyRole(id, m)}

@@ -64,9 +64,11 @@ export function popover(anchor, html, onClick) {
   const w = Math.min(p.offsetWidth || 260, W - 16);
   let left = r.left + r.width / 2 - w / 2;
   left = Math.max(8, Math.min(W - w - 8, left));
+  // below the anchor when there is room, else above; never off screen (it scrolls instead)
   let top = r.bottom + 6;
-  const h = p.offsetHeight;
-  if (top + h > H - 8) top = Math.max(8, r.top - h - 6);
+  const h = p.offsetHeight, below = H - top - 8, above = r.top - 14;
+  if (h > below && above > below) { top = Math.max(8, r.top - h - 6); p.style.maxHeight = (r.top - 6 - top) + 'px'; }
+  else p.style.maxHeight = below + 'px';
   p.style.left = left + 'px'; p.style.top = top + 'px'; p.style.width = w + 'px';
   if (onClick) p.addEventListener('click', e => onClick(e, p));
   pushLayer('pop', () => { popLayer.innerHTML = ''; });

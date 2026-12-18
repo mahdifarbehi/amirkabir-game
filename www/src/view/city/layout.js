@@ -16,12 +16,12 @@ export function makeLayout(spec) {
   const rAt = (x, z) => rw(Math.atan2(z, x));
   const inside = (x, z, m = 0) => Math.hypot(x, z) < rAt(x, z) - m;
 
-  // ---- occupancy grid (1 unit cells): 0 free, 1 road/water, 2 reserved, 3 house ----
-  const E = Math.ceil(R + 72), N = 2 * E;
-  const occ = new Uint8Array(N * N), dir = new Float32Array(N * N);
-  const cell = (x, z) => { const i = Math.floor(x + E), j = Math.floor(z + E); return i < 0 || j < 0 || i >= N || j >= N ? -1 : j * N + i; };
-  const set = (x, z, v, a) => { const c = cell(x, z); if (c >= 0 && occ[c] < v) { occ[c] = v; if (a !== undefined) dir[c] = a; } };
-  function rectPts(x, z, w, d, ry, step = 0.8) {
+  // ---- occupancy grid (half-unit cells): 0 free, 1 road/water, 2 reserved, 3 house ----
+  const CS = 0.5, E = Math.ceil(R + 72), N = Math.round((2 * E) / CS);
+  const occ = new Uint8Array(N * N);
+  const cell = (x, z) => { const i = Math.floor((x + E) / CS), j = Math.floor((z + E) / CS); return i < 0 || j < 0 || i >= N || j >= N ? -1 : j * N + i; };
+  const set = (x, z, v) => { const c = cell(x, z); if (c >= 0 && occ[c] < v) occ[c] = v; };
+  function rectPts(x, z, w, d, ry, step = 0.45) {
     const out = [], c = Math.cos(ry), s = Math.sin(ry), nx = Math.max(2, Math.ceil(w / step) + 1), nz = Math.max(2, Math.ceil(d / step) + 1);
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
       const lx = -w / 2 + (w * i) / (nx - 1), lz = -d / 2 + (d * j) / (nz - 1);
@@ -29,14 +29,22 @@ export function makeLayout(spec) {
     }
     return out;
   }
-  const markRect = (x, z, w, d, ry, v) => { for (const [px, pz] of rectPts(x, z, w, d, ry, 0.6)) set(px, pz, v); };
-  const freeRect = (x, z, w, d, ry, margin = 4, maxV = 0) => rectPts(x, z, w, d, ry).every(([px, pz]) => { const c = cell(px, pz); return c >= 0 && occ[c] <= maxV && (margin === null || inside(px, pz, margin)); });
-  function markLine(pts, w, v = 1) {
-    for (let i = 0; i < pts.length - 1; i++) {
-      const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az), a = Math.atan2(bz - az, bx - ax);
-      for (let s = 0; s <= L; s += 0.5) {
-        const x = ax + ((bx - ax) * s) / L, z = az + ((bz - az) * s) / L, r = w / 2 + 0.45;
-        for (let dx = -r; dx <= r; dx += 0.5) for (let dz = -r; dz <= r; dz += 0.5) if (dx * dx + dz * dz <= r * r) set(x + dx, z + dz, v, a);
+  const markRect = (x, z, w, d, ry, v) => { for (const [px, pz] of rectPts(x, z, w, d, ry, 0.4)) set(px, pz, v); };
+  // Soft zones: room a district takes only from level 2 or 3. Houses may stand there until it grows.
+  const zoneL = new Uint8Array(N * N), zoneD = new Uint8Array(N * N);
+  const zone = (x, z, w, d, di, L) => { for (const [px, pz] of rectPts(x, z, w, d, 0, 0.4)) { const c = cell(px, pz); if (c >= 0 && (!zoneL[c] || zoneL[c] > L)) { zoneL[c] = L; zoneD[c] = di; } } };
+  const freeRect = (x, z, w, d, ry, margin = 4, maxV = 0, soft = false) => rectPts(x, z, w, d, ry).every(([px, pz]) => { const c = cell(px, pz); return c >= 0 && occ[c] <= maxV && (soft || !zoneL[c]) && (margin === null || inside(px, pz, margin)); });
+  // every cell whose centre lies within w/2 + pad of the polyline
+  function markLine(pts, w, v = 1, pad = 0.2) {
+    const r = w / 2 + pad;
+    for (let k = 0; k < pts.length - 1; k++) {
+      const [ax, az] = pts[k], [bx, bz] = pts[k + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9;
+      const i0 = Math.floor((Math.min(ax, bx) - r + E) / CS), i1 = Math.floor((Math.max(ax, bx) + r + E) / CS);
+      const j0 = Math.floor((Math.min(az, bz) - r + E) / CS), j1 = Math.floor((Math.max(az, bz) + r + E) / CS);
+      for (let j = Math.max(0, j0); j <= Math.min(N - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(N - 1, i1); i++) {
+        const cx = (i + 0.5) * CS - E, cz = (j + 0.5) * CS - E;
+        const t = Math.max(0, Math.min(1, ((cx - ax) * dx + (cz - az) * dz) / L2));
+        if ((cx - ax - t * dx) ** 2 + (cz - az - t * dz) ** 2 <= r * r && occ[j * N + i] < v) occ[j * N + i] = v;
       }
     }
   }
@@ -145,19 +153,21 @@ export function makeLayout(spec) {
     return [gr.x + (x0 + x1b) / 2, gr.z + (z0 + z1) / 2, x1b - x0, z1 - z0];
   });
   const bk = { type: 'barracks', x: (tier === 1 ? 0.4 : 0.42) * R, z: (tier === 1 ? 0.36 : 0.4) * R, h: 4 };
-  bk.size = [0, 15, 19, 23].map(v => v * ks);
+  bk.size = [0, 14, 18, 22].map(v => v * ks);
   bk.rects = bk.size.map((s, L) => (L ? [bk.x, bk.z, s, s] : null));
 
-  // ---- reserve districts so houses keep a clear border ----
+  // ---- reserve: landmark, squares and every district's level-1 footprint (where its empty plot shows) ----
   if (sq) markRect(sq.x, sq.z, sq.w, sq.d, 0, 2);
   markRect(lm.x, lm.z, lm.w + 3, lm.d + 3, 0, 2);
   if (gov) markRect(gov.x, gov.z, gov.w + 2, gov.d + 2, 0, 2);
   if (ring) markRect(ring.x, 0, ring.r * 2 - 3, ring.r * 2 - 3, 0, 2);
-  markRect(x1 - Lb[3] / 2, 0, Lb[3] + 1, bw + 5, 0, 2);
-  markRect(laneN.x, -(bw / 2 + laneN.len / 2), bw * 0.8 + 4, laneN.len, 0, 2);
-  markRect(laneS.x, bw / 2 + laneS.len / 2, bw * 0.8 + 4, laneS.len, 0, 2);
-  const gr3 = gr.rects[3]; markRect(gr3[0], gr3[1], gr3[2] + 3, gr3[3] + 3, 0, 2);
-  markRect(bk.x, bk.z, bk.size[3] + 3, bk.size[3] + 3, 0, 2);
+  markRect(x1 - Lb[1] / 2, 0, Lb[1] + 1, bw + 5, 0, 2);
+  zone(x1 - Lb[2] / 2, 0, Lb[2] + 1, bw + 5, 0, 2); zone(laneN.x, -(bw / 2 + laneN.len / 2), bw * 0.8 + 4, laneN.len, 0, 2);
+  zone(x1 - Lb[3] / 2, 0, Lb[3] + 1, bw + 5, 0, 3); zone(laneS.x, bw / 2 + laneS.len / 2, bw * 0.8 + 4, laneS.len, 0, 3);
+  for (const [site, di] of [[gr, 2], [bk, 3]]) {
+    const [a, b, c, d] = site.rects[1]; markRect(a, b, c + 3, d + 3, 0, 2);
+    for (const L of [2, 3]) { const [a2, b2, c2, d2] = site.rects[L]; zone(a2, b2, c2 + 3, d2 + 3, di, L); }
+  }
   for (const r of roads) markLine(r.pts, r.w);
 
   // ---- outside: out-roads, stream, qanat, fields ----
@@ -170,7 +180,8 @@ export function makeLayout(spec) {
 
   let stream = null, bridge = null;
   if (spec.stream) {
-    stream = curve([[-0.35 * R, -R - 120], [-0.6 * R, -R - 45], [-R - 12, -0.5 * R], [-R - 19, 0.1 * R], [-R - 8, 0.62 * R], [-0.72 * R, R + 26], [-0.45 * R, R + 120]], 6);
+    // down from the mountains, past the west gate (bridge), then away to the south-west beyond the fields
+    stream = curve([[-0.35 * R, -R - 120], [-0.6 * R, -R - 45], [-R - 12, -0.5 * R], [-R - 17, 0.05 * R], [-R - 52, 0.5 * R], [-R - 74, R + 30], [-R - 84, R + 130]], 6);
     markLine(stream, 4.2);
     let best = 1e9;
     for (let i = 0; i < stream.length - 1; i++) { const [x, z] = stream[i]; if (Math.abs(z) < best && x < 0) { best = Math.abs(z); bridge = [x, z, Math.atan2(stream[i + 1][1] - z, stream[i + 1][0] - x)]; } }
@@ -178,28 +189,28 @@ export function makeLayout(spec) {
   const fieldAnchor = polar((3 * Math.PI) / 4, rw((3 * Math.PI) / 4) + 12);
   const qanat = [];
   {
-    const A = [-0.8 * R - 26, -R - 46], B = [-R - 9, 0.16 * R + 6], Cc = [-R - 34, -0.35 * R];
+    const A = [-0.55 * R - 22, -R - 30], B = [-R - 9, 0.16 * R + 6], Cc = [-R - 30, -0.3 * R];
     const L = 60;
     let last = null;
     for (let i = 0; i <= L; i++) {
       const t = i / L, x = (1 - t) ** 2 * A[0] + 2 * (1 - t) * t * Cc[0] + t * t * B[0], z = (1 - t) ** 2 * A[1] + 2 * (1 - t) * t * Cc[1] + t * t * B[1];
-      if (last && Math.hypot(x - last[0], z - last[1]) < 5.4) continue;
+      if (last && Math.hypot(x - last[0], z - last[1]) < 6.5) continue;
       const c = cell(x, z);
       if (c >= 0 && occ[c] === 1) continue;
       qanat.push([x, z]); last = [x, z];
     }
     for (const [x, z] of qanat) markRect(x, z, 2, 2, 0, 2);
   }
-  const fw = 11 * ks, fd = 7.6 * ks, gap = 1.5;
+  const fw = 11 * ks, fd = 7.6 * ks, gap = 1.1;
   const cand = [];
-  for (let row = 0, z = 0.1 * R; z < R + 50; z += fd + gap, row++) {
-    for (let x = -R - 58 + (row % 2) * fw * 0.35; x < 0.25 * R; x += fw + gap) {
+  for (let row = 0, z = 0.1 * R; z < R + 60; z += fd + gap, row++) {
+    for (let x = -R - 62 + (row % 2) * fw * 0.5; x < 0.25 * R; x += fw + gap) {
       const cx = x + fw / 2, cz = z + fd / 2, th = Math.atan2(cz, cx);
       if (th < Math.PI / 2 - 0.15 && th > -Math.PI + 0.3) continue;   // south-west only
       const corners = rectPts(cx, cz, fw, fd, 0, fw);
-      if (!corners.every(([px, pz]) => Math.hypot(px, pz) > rAt(px, pz) + 6 && Math.hypot(px, pz) < R + 54)) continue;
-      if (!freeRect(cx, cz, fw + 1, fd + 1, 0, null)) continue;
-      cand.push({ x: cx, z: cz, w: fw, d: fd, row, d0: Math.hypot(cx - fieldAnchor[0], cz - fieldAnchor[1]) });
+      if (!corners.every(([px, pz]) => Math.hypot(px, pz) > rAt(px, pz) + 6 && Math.hypot(px, pz) < R + 60)) continue;
+      if (!freeRect(cx, cz, fw + 0.6, fd + 0.6, 0, null)) continue;
+      cand.push({ x: cx, z: cz, w: fw, d: fd, row, d0: Math.hypot(cx - fieldAnchor[0], (cz - fieldAnchor[1]) * 1.3) });
     }
   }
   cand.sort((a, b) => a.d0 - b.d0);
@@ -236,7 +247,7 @@ export function makeLayout(spec) {
       px += Math.cos(ang); pz += Math.sin(ang);
       if (!inside(px, pz, 7)) break;
       const c = cell(px, pz); if (c < 0) break;
-      if (occ[c] === 2) break;
+      if (occ[c] === 2 || zoneL[c]) break;
       if (occ[c] === 1 && s > 3) { pts.push([px, pz]); joined = true; break; }
       if (s % 4 === 3) pts.push([px, pz]);
     }
@@ -311,7 +322,7 @@ export function makeLayout(spec) {
       const L = Math.hypot(nx - x, nz - z) || 1, ox = -(nz - z) / L, oz = (nx - x) / L;
       for (const side of [-1, 1]) {
         const tx = x + ox * side * 3.4, tz = z + oz * side * 3.4;
-        if (Math.hypot(tx, tz) < rAt(tx, tz) + 4) continue;
+        if (Math.hypot(tx, tz) < rAt(tx, tz) + 4 || Math.hypot(tx, tz) > R + 70) continue;
         const c = cell(tx, tz); if (c >= 0 && occ[c]) continue;
         T((i + (side > 0 ? 1 : 0)) % 3 === 0 ? 2 : 1, tx, tz, 0.95 + rand() * 0.25);
       }
@@ -323,8 +334,11 @@ export function makeLayout(spec) {
     for (let x = fb[0] - fb[2] / 2 + 2; x < fb[0] + fb[2] / 2; x += 3.4) { const z = fb[1] - fb[3] / 2 - 2.4; const c = cell(x, z); if (c >= 0 && !occ[c]) T(2, x, z, 0.9 + rand() * 0.2); }
   }
   const orchards = { alborz: 7, valley: 5, foothill: 3, gorgan: 7, desert: 2 }[spec.setting] || 3;
+  // the world's north (where the range rises) in this town's own frame: orchards stay on the plain
+  const north = [(spec.mirror ? -1 : 1) * Math.sin(spec.rot), -Math.cos(spec.rot)], hilly = /alborz|valley|foothill/.test(spec.setting);
   for (let k = 0, tries = 0; k < orchards && tries < 300; tries++) {
     const th = -Math.PI * 0.95 + rand() * Math.PI * 1.25, r = rw(th) + 12 + rand() * 22;
+    if (hilly && Math.cos(th) * north[0] + Math.sin(th) * north[1] > 0.15) continue;
     const x = Math.cos(th) * r, z = Math.sin(th) * r, cols = 3 + Math.floor(rand() * 3), rows = 3 + Math.floor(rand() * 2), sp = 3.6;
     const ry = -th + Math.PI / 2;
     if (!freeRect(x, z, cols * sp + 2, rows * sp + 2, ry, null)) continue;
@@ -344,14 +358,24 @@ export function makeLayout(spec) {
   const houses = [];
   const cap = { 1: 230, 2: 380, 3: 640 }[tier] + (spec.capital ? 120 : 0);
   const tints = [[1, 1, 1], [1.07, 1.05, 1.01], [0.93, 0.9, 0.87], [1.03, 0.97, 0.93]];
-  function tryHouse(x, z, ry, v, sc) {
+  // `front` keeps the check clear of the street the house faces (its own road band may touch the facade).
+  function tryHouse(x, z, ry, v, sc, front = 0) {
     const [w, d] = SIZES[v];
-    if (!inside(x, z, 5 + Math.max(w, d) * sc * 0.5)) return false;
-    if (!freeRect(x, z, w * sc + 0.3, d * sc + 0.3, ry, null)) return false;
-    houses.push([v, x, z, ry, sc, Math.floor(rand() * tints.length)]);
-    markRect(x, z, w * sc + 0.3, d * sc + 0.3, ry, 3);
+    if (!inside(x, z, 1 + Math.max(w, d) * sc * 0.5)) return false;
+    const fx = -Math.sin(ry) * front / 2, fz = -Math.cos(ry) * front / 2;   // move the checked box back, away from the street
+    if (!freeRect(x + fx, z + fz, w * sc - 0.2, d * sc - 0.2 - front, ry, 2.1, 0, true)) return false;
+    // which district (and from which level) will take this plot
+    let dl = 0, dd = -1;
+    for (const [px, pz] of rectPts(x, z, w * sc, d * sc, ry, 0.6)) { const c = cell(px, pz); if (c >= 0 && zoneL[c] && (!dl || zoneL[c] < dl)) { dl = zoneL[c]; dd = zoneD[c]; } }
+    houses.push([v, x, z, ry, sc, Math.floor(rand() * tints.length), dd, dl]);
+    markRect(x, z, w * sc, d * sc, ry, 3);
+    if (v === 0 && rand() < 0.5) {   // a tree in the courtyard keeps the town green from above
+      const lx = 0.65 * sc, lz = 1.0 * sc;
+      trees.push([rand() < 0.7 ? 1 : 0, x + lx * Math.cos(ry) + lz * Math.sin(ry), z - lx * Math.sin(ry) + lz * Math.cos(ry), 0.5 + rand() * 0.12, dd, dl]);
+    }
     return true;
   }
+  const dbg = { lanes: lanes.length, front: 0, infill: 0, freeInside: 0, cellsInside: 0, byV: [0, 0, 0, 0, 0], occ: [0, 0, 0, 0] };
   const fronted = roads.filter(r => r.kind !== 'main').concat(roads.filter(r => r.kind === 'main'));
   for (const r of fronted) {
     const pts = r.pts;
@@ -359,31 +383,40 @@ export function makeLayout(spec) {
       const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
       for (const side of [-1, 1]) {
         const nx = -uz * side, nz = ux * side, ry = Math.atan2(-nx, -nz);
-        for (let s = 1.5 + rand(); s < L - 1; ) {
+        for (let s = 1.2 + rand(); s < L - 0.5; ) {
           const v = pickV(), sc = 0.9 + rand() * 0.2, [w, d] = SIZES[v];
-          let placed = false;
+          let placed = false, o = r.w / 2 + r.setback;
           for (let row = 0; row < 3; row++) {
-            const o = r.w / 2 + r.setback + d * sc / 2 + row * (d * sc + 0.35);
-            const v2 = row ? pickV() : v;
-            if (tryHouse(ax + ux * s + nx * o, az + uz * s + nz * o, ry + (rand() - 0.5) * 0.06, v2, sc)) placed = true;
-            else if (row === 0) break;
+            const v2 = row ? pickV() : v, d2 = SIZES[v2][1] * sc;
+            const ok = tryHouse(ax + ux * s + nx * (o + d2 / 2), az + uz * s + nz * (o + d2 / 2), ry + (rand() - 0.5) * 0.05, v2, sc, row ? 0 : 0.45);
+            if (ok) { placed = true; o += d2 + 0.1 + rand() * 0.3; } else break;
           }
-          s += placed ? w * sc + 0.4 + rand() * 0.5 : 1.2;
+          s += placed ? w * sc + 0.15 + rand() * 0.35 : 0.8;
         }
       }
     }
   }
-  for (let gx = -R; gx < R && houses.length < cap; gx += 3.9) for (let gz = -R; gz < R && houses.length < cap; gz += 3.9) {
-    const x = gx + (rand() - 0.5) * 1.4, z = gz + (rand() - 0.5) * 1.4;
+  dbg.front = houses.length;
+  // infill: a fine scan so blocks close up (houses share walls, as in a real Persian quarter)
+  for (let pass = 0; pass < 2; pass++) for (let gz = -R; gz < R && houses.length < cap; gz += 2.1) for (let gx = -R; gx < R && houses.length < cap; gx += 2.1) {
+    const x = gx + (rand() - 0.5) * 0.8 + pass * 1.05, z = gz + (rand() - 0.5) * 0.8 + pass * 1.05;
     const c0 = cell(x, z); if (c0 < 0 || occ[c0]) continue;
     let ry = Math.floor(rand() * 4) * (Math.PI / 2);
     found: for (let d = 2; d < 9; d++) for (let a = 0; a < 8; a++) {
       const ang = (a / 8) * Math.PI * 2, c = cell(x + Math.cos(ang) * d, z + Math.sin(ang) * d);
       if (c >= 0 && occ[c] === 1) { ry = Math.atan2(Math.cos(ang), Math.sin(ang)); break found; }
     }
-    tryHouse(x, z, ry + (rand() - 0.5) * 0.08, pickV(), 0.88 + rand() * 0.2);
+    const sc = pass ? 0.8 + rand() * 0.12 : 0.88 + rand() * 0.2;
+    if (!tryHouse(x, z, ry + (rand() - 0.5) * 0.08, pickV(), sc) && pass) tryHouse(x, z, ry, 1, 0.78);
   }
 
+  dbg.infill = houses.length - dbg.front;
+  for (const h of houses) dbg.byV[h[0]]++;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = (i + 0.5) * CS - E, z = (j + 0.5) * CS - E;
+    if (!inside(x, z, 1.5)) continue;
+    dbg.cellsInside++; dbg.occ[occ[j * N + i]]++;
+  }
   // ---- figures' paths ----
   const caravan = [...outRoads[0].slice().reverse(), ...mainPts.slice(1, -1), [x1 - 1, 0]];
   const walks = roads.filter(r => r.kind !== 'main' || true).filter(r => lineLen(r.pts) > 12).map(r => r.pts);
@@ -392,7 +425,7 @@ export function makeLayout(spec) {
   return {
     spec, R, ks, rw: Array.from({ length: 72 }, (_, i) => rw(-Math.PI + (i / 72) * 2 * Math.PI)),
     wall, roads, outRoads, squares, sq, ring, lm, gov, sites, mosques, gardens, trees, houses, fields, stream, bridge, qanat, channel,
-    caravan, walks, fieldAnchor,
+    caravan, walks, fieldAnchor, dbg,
   };
 }
 

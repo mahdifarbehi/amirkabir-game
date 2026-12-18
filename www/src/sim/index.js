@@ -2,12 +2,12 @@
 // Pure ES module: no DOM, no dependencies, deterministic, JSON state.
 import { createState, STATE_VERSION } from './state.js';
 import { can as canAct, act } from './actions.js';
-import { endTurn as runTurn, checkVictory } from './turn.js';
+import { endTurn as runTurn, checkVictory, continuePeace } from './turn.js';
 import { economy, cityInfo, armyInfo, forecast, pathInfo, roadInfo, reformsInfo, khansInfo } from './info.js';
 import { objective, advice, issues } from './advisor.js';
 import { pendingDecision } from './events.js';
 import { chronicle } from './world.js';
-import { supplyAt, govArmies } from './rules.js';
+import { supplyAt, govArmies, prosperityOf } from './rules.js';
 
 export { faNum, faDigits, DISCLAIMER, INTRO, ADVISORS, ODDS_FA } from './text.js';
 export { DIFFICULTIES, MONTHS, CITIES, ROADS, BUILDINGS, UNITS, KHANS } from './data.js';
@@ -25,7 +25,7 @@ class Game {
       for (const a of govArmies(s)) a.supplied = supplyAt(s, a.at).ok;
       checkVictory(s, ctx);
       for (const n of ctx.notes) chronicle(s, n.who, n.text);
-      if (ctx.notes.length) r.notes = ctx.notes.map(n => ({ who: n.who, tone: n.tone, title: n.title, text: n.text }));
+      if (ctx.notes.length) r.notes = ctx.notes.map(n => { const o = { who: n.who, tone: n.tone, title: n.title, text: n.text }; if (n.detail) o.detail = n.detail; return o; });
     }
     return r;
   }
@@ -41,6 +41,8 @@ class Game {
   objective() { return objective(this.state); }
   advice() { return advice(this.state); }
   pendingDecision() { return pendingDecision(this.state); }
+  prosperity() { return prosperityOf(this.state); }
+  continuePeace() { return continuePeace(this.state); }
   serialize() { return JSON.stringify(this.state); }
   _issues() { return issues(this.state); }
 }

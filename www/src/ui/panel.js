@@ -1,7 +1,7 @@
 // The right-side contextual panel (a bottom sheet in portrait): navigation tabs and the selected place.
 import { app, el, esc, n, sn, sim, can, st, arr, cityFa, cityData, meter, monthsFa, btn, D, ADVISOR, SIDE_FA, ODDS_FA, ODDS_TONE, toneOf, dateFa, trustTone, BUILD_ORDER } from './util.js';
 import { ic } from './icons.js';
-import { govCity, enemyCity, khanCity, armyPanel, roadPanel, placeTitle, cityKind, banner, costLine, costOf } from './place.js';
+import { govCity, enemyCity, khanCity, armyPanel, roadPanel, placeTitle, cityKind, banner, costLine, costOf, rowState, letterHtml, minorHtml, remedyBtn } from './place.js';
 import { toast, sheet, closeSheet, confirmSheet, pushLayer, removeLayer } from './layers.js';
 import { idleCities, showObjective, objectiveCity } from './hud.js';
 import { sfx } from '../audio.js';
@@ -51,7 +51,7 @@ function showSel(type, id) {
 function show() {
   if (P.hidden) { P.hidden = false; P.classList.remove('in'); requestAnimationFrame(() => P.classList.add('in')); }
   pushLayer('panel', () => { close(true); });
-  ctx.layout();
+  ctx.layout(); ctx.coach();
 }
 function close(fromBack) {
   if (mode && mode.kind === 'pick' && app.pick) app.endPick();
@@ -96,14 +96,7 @@ function render(resetScroll) {
 }
 
 // ------------------------------------------------------------------ tabs
-function letter(a, i) {
-  const adv = ADVISOR[a.who] || { fa: a.who || 'دربار', icon: 'scroll' };
-  const where = a.cityId ? `data-city="${esc(a.cityId)}"` : a.armyId ? `data-army="${esc(a.armyId)}"` : '';
-  return `<button type="button" class="letter tone-${toneOf(a.tone)}" data-a="goto" ${where}>
-    <span class="medal">${ic(adv.icon)}</span>
-    <span class="lt"><small>${esc(adv.fa)}</small>${a.title ? `<b>${esc(a.title)}</b>` : ''}<span>${esc(a.text || '')}</span></span>
-    ${where ? ic('back', 'chev') : ''}</button>`;
-}
+const letter = (a, i) => (a.minor ? minorHtml(a) : letterHtml(a, i, { open: true }));
 function courtView() {
   const tabs = `<div class="subtabs">${[['now', 'اکنون'], ['reports', 'گزارش‌ها'], ['accounts', 'حساب‌ها']].map(([k, fa]) => `<button type="button" data-a="court-tab" data-t="${k}" class="${courtTab === k ? 'on' : ''}">${fa}</button>`).join('')}</div>`;
   if (courtTab === 'reports') {
@@ -127,12 +120,33 @@ function courtView() {
       <p class="otitle"><b>${esc(o.title || '')}</b></p>${meter(+o.progress || 0, 'gold')}
       ${o.why ? `<p>${esc(o.why)}</p>` : ''}
       ${arr(o.blockers).length ? `<ul class="blockers">${arr(o.blockers).map(b => `<li>${ic('dot')}<span>${esc(b)}</span></li>`).join('')}</ul>` : ''}
-      ${city ? `<button type="button" class="seal small" data-a="show-city" data-city="${esc(city)}">${ic('eye')}<span>نشانم بده</span></button>` : ''}
+      ${suggestHtml(o)}
+      ${city ? `<button type="button" class="link" data-a="show-city" data-city="${esc(city)}">${ic('eye')}<span>نشانم بده</span></button>` : ''}
     </section>` : '';
+  const pr = prosperityHtml();
   const steps = arr(o && o.done).length ? `<p class="mute">${ic('check')} ${n(arr(o.done).length)} گام پیشین انجام شده است.</p>` : '';
   const idle = idleCities();
   const idleH = idle.length ? `<section class="sec"><h3>${ic('hourglass')} کارهای این ماه</h3>${idle.map(id => `<button type="button" class="rowbtn" data-a="sel" data-type="city" data-id="${esc(id)}">${ic('city')}<span><b>${esc(cityFa(id))}</b><small>ساختمانی در دست ساخت ندارد و خزانه بس است.</small></span>${ic('back', 'chev')}</button>`).join('')}</section>` : '';
-  return tabs + objH + steps + idleH + `<section class="sec"><h3>${ic('scroll')} نظر مشاوران</h3>${adv.length ? adv.map(letter).join('') : '<p class="empty">مشاوران فعلاً نگرانی تازه‌ای ندارند.</p>'}</section>`;
+  return tabs + objH + steps + pr + idleH + `<section class="sec"><h3>${ic('scroll')} نظر مشاوران</h3>${adv.length ? adv.map(letter).join('') : '<p class="empty">مشاوران فعلاً نگرانی تازه‌ای ندارند.</p>'}</section>`;
+}
+// ready one-tap actions toward the objective (sim: objective().suggest [{label, action}])
+export function suggestHtml(o, max = 3) {
+  const list = arr(o && o.suggest).filter(x => x && x.action);
+  if (!list.length) return '';
+  return `<div class="suggest"><h4>${ic('target')} همین حالا می‌شود</h4>${list.slice(0, max).map(x => remedyBtn(x.action, x.label)).join('')}</div>`;
+}
+// آبادانی: the realm's prosperity (sim: game.prosperity(); shown only when the sim offers it)
+export function prosperityHtml(big) {
+  const p = sim('prosperity');
+  if (p == null) return '';
+  const v = typeof p === 'number' ? p : (p.score != null ? p.score : p.value);
+  if (v == null || isNaN(+v)) return '';
+  const max = (p && p.max) || 100;
+  const frac = Math.max(0, Math.min(1, +v / max));
+  const word = p.label || p.fa || (frac >= 0.5 ? 'آباد' : frac >= 0.3 ? 'رو به آبادانی' : 'نخستین سامان');
+  const parts = arr(p.parts).slice(0, 4);
+  return `<section class="sec prosper${big ? ' big' : ''}"><h3>${ic('sun')} آبادانی <small>${esc(word)}</small></h3>${meter(frac, 'good')}
+    ${parts.length ? `<ul class="lines">${parts.map(x => `<li><span>${esc(x.fa || x.label || '')}</span><b>${n(x.value)}${x.max ? ` <small>از ${n(x.max)}</small>` : ''}</b></li>`).join('')}</ul>` : ''}</section>`;
 }
 
 function citiesView() {
@@ -236,7 +250,7 @@ function pickView(armyId) {
     }).join('')}
     <button type="button" class="ghost wide" data-a="end-pick">${ic('close')}<span>انصراف</span></button>`;
 }
-export function forecastSheet(armyId, cityId) {
+export function forecastSheet(armyId, cityId, done = () => {}) {
   const s = st(); const a = s.armies[armyId]; if (!a) return;
   if (cityId === a.at) { toast('سپاه همین‌جاست.', 'info'); return; }
   const f = sim('forecast', armyId, cityId) || {};
@@ -268,7 +282,7 @@ export function forecastSheet(armyId, cityId) {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.a === 'go') {
         const r = app.act({ t: 'move', army: armyId, to: cityId });
-        if (r && r.ok) { sh.close(); sfx('drum'); toast(`${a.name || 'سپاه'} رو به ${cityFa(cityId)} راه افتاد.`, 'good'); ctx.coachEvent('moved'); }
+        if (r && r.ok) { sh.close(); sfx('drum'); toast(`${a.name || 'سپاه'} رو به ${cityFa(cityId)} راه افتاد.`, 'good'); ctx.coachEvent('moved'); done(true); }
       } else if (b.dataset.a === 'repick') { sh.close(); startPick(armyId); }
     },
   });
@@ -300,22 +314,68 @@ function splitSheet(armyId) {
 }
 
 // ------------------------------------------------------------------ taps
+function act(action, okText, sound = 'confirm') {
+  const r = app.act(action);
+  if (r && r.ok) {
+    sfx(sound); if (okText) toast(okText, 'good');
+    arr(r.notes).slice(0, 2).forEach((x, i) => setTimeout(() => toast(x.text || x.title, x.tone === 'bad' ? 'warn' : (x.tone || 'info'), 4200), 500 + i * 400));
+  }
+  return r;
+}
+// Do one game action with its sound, words and follow-ups. Moves open the forecast first and reforms ask
+// for a seal first, so their cost and outcome are seen before anything is committed. done(ok) is called after.
+export function runAction(a, done = () => {}) {
+  if (!a || !a.t) return;
+  const s = st();
+  switch (a.t) {
+    case 'move': forecastSheet(a.army, a.to, done); return;
+    case 'reform': {
+      const R = arr(sim('reforms')).find(x => x && x.id === a.id) || (reformsData && reformsData[a.id]) || {};
+      confirmSheet({ title: R.fa || 'فرمان اصلاح', text: `${R.effect ? R.effect + ' ' : ''}${R.price ? 'بها: ' + R.price + ' ' : ''}این فرمان یک بار صادر می‌شود و بازگشت ندارد.`, ok: 'مُهر کن',
+        onOk: () => { const r = act(a, 'فرمان صادر شد.', 'taken'); done(!!(r && r.ok)); } });
+      return;
+    }
+    case 'build': {
+      const B = D.BUILDINGS[a.b] || {};
+      const r = act(a, `ساخت ${B.fa || ''} در ${cityFa(a.city)} آغاز شد.`, 'build');
+      if (r && r.ok) { app.emit('city:focus', { city: a.city, b: a.b }); ctx.coachEvent('built'); }
+      done(!!(r && r.ok)); return;
+    }
+    case 'recruit': {
+      const U = D.UNITS[a.u] || {};
+      const r = act(a, `${n(U.batch)} ${U.short || ''} در ${cityFa(a.city)} گرفته می‌شوند؛ ماه بعد آماده‌اند.`, 'coins');
+      if (r && r.ok) ctx.coachEvent('recruited');
+      done(!!(r && r.ok)); return;
+    }
+    case 'siege': {
+      const label = { blockade: 'محاصره ادامه می‌یابد.', assault: 'یورش در پایان ماه انجام می‌شود.', terms: '' }[a.mode];
+      const r = act(a, label, a.mode === 'assault' ? 'drum' : 'confirm');
+      if (r && r.ok && a.mode === 'terms') sfx('taken');
+      done(!!(r && r.ok)); return;
+    }
+    case 'khan': { const r = act(a, 'خان بیعت کرد.', 'taken'); done(!!(r && r.ok)); return; }
+    case 'road': { const r = act(a, 'ساخت کاروانسرا و هموار کردن راه آغاز شد.', 'build'); done(!!(r && r.ok)); return; }
+    default: { const r = act(a, 'فرمان داده شد.'); done(!!(r && r.ok)); }
+  }
+}
+
 function onClick(e) {
-  const b = e.target.closest('button, [data-bcard]');
+  const b = e.target.closest('button, [data-bcard], [data-a]');
   if (!b) return;
   if (b.getAttribute('aria-disabled') === 'true') { toast(b.dataset.why || '', 'warn'); sfx('tap'); return; }
   const d = b.dataset; const a = d.a;
-  if (!a && d.bcard) { if (mode && mode.type === 'city') app.emit('city:focus', { city: mode.id, b: d.bcard }); return; }
-  if (b.closest('[data-bcard]') && !a) return;
-  const act = (action, okText, sound = 'confirm') => {
-    const r = app.act(action);
-    if (r && r.ok) {
-      sfx(sound); if (okText) toast(okText, 'good');
-      arr(r.notes).slice(0, 2).forEach((x, i) => setTimeout(() => toast(x.text || x.title, x.tone === 'bad' ? 'warn' : (x.tone || 'info'), 4200), 500 + i * 400));
+  if (!a && d.bcard) {
+    // a building row: open or fold its details, and show the building in the city
+    if (mode && mode.type === 'city') {
+      const k = `${mode.id}:${d.bcard}`;
+      rowState.open = rowState.open === k ? '' : k;
+      sfx('tap'); render();
+      app.emit('city:focus', { city: mode.id, b: d.bcard });
     }
-    return r;
-  };
+    return;
+  }
   switch (a) {
+    case 'do': { let x = null; try { x = JSON.parse(d.act); } catch (err) { x = null; } runAction(x); break; }
     case 'close': sfx('tap'); close(); break;
     case 'sel': sfx('tap'); app.select(d.type, d.id); if (d.type === 'city' || d.type === 'army') ctx.focus(d.type, d.id); break;
     case 'goto':
@@ -326,37 +386,18 @@ function onClick(e) {
     case 'court-tab': courtTab = d.t; sfx('page'); render(true); break;
     case 'enter': sfx('open'); app.openCity(d.id); break;
     case 'leave': sfx('open'); app.closeCity(); break;
-    case 'build': {
-      const B = D.BUILDINGS[d.b] || {};
-      const r = act({ t: 'build', city: d.city, b: d.b }, `ساخت ${B.fa || ''} در ${cityFa(d.city)} آغاز شد.`, 'build');
-      if (r && r.ok) { app.emit('city:focus', { city: d.city, b: d.b }); ctx.coachEvent('built'); }
-      break;
-    }
-    case 'recruit': {
-      const U = D.UNITS[d.u] || {};
-      const r = act({ t: 'recruit', city: d.city, u: d.u }, `${n(U.batch)} ${U.short || ''} در ${cityFa(d.city)} گرفته می‌شوند؛ ماه بعد آماده‌اند.`, 'coins');
-      if (r && r.ok) ctx.coachEvent('recruited');
-      break;
-    }
+    case 'build': runAction({ t: 'build', city: d.city, b: d.b }); break;
+    case 'recruit': runAction({ t: 'recruit', city: d.city, u: d.u }); break;
     case 'move': sfx('tap'); startPick(d.army); break;
     case 'pick': sfx('tap'); app.select('city', d.city); break;
     case 'end-pick': sfx('tap'); app.endPick(); break;
     case 'cancel-move': { const s = st(); const ar = s.armies[d.army]; if (ar) act({ t: 'move', army: d.army, to: ar.at }, 'حرکت لغو شد.', 'tap'); break; }
     case 'split': sfx('open'); splitSheet(d.army); break;
     case 'merge': act({ t: 'merge', army: d.army, into: d.into }, 'دو سپاه یکی شدند.'); if (app.game && !st().armies[d.army]) app.select('army', d.into); break;
-    case 'siege': {
-      const label = { blockade: 'محاصره ادامه می‌یابد.', assault: 'یورش در پایان ماه انجام می‌شود.', terms: '' }[d.mode];
-      const r = act({ t: 'siege', army: d.army, mode: d.mode }, label, d.mode === 'assault' ? 'drum' : 'confirm');
-      if (r && r.ok && d.mode === 'terms') sfx('taken');
-      break;
-    }
-    case 'khan': { const r = act({ t: 'khan', khan: d.khan }, 'خان بیعت کرد.', 'taken'); break; }
-    case 'road': act({ t: 'road', road: d.road }, 'کار هموار کردن راه آغاز شد.', 'build'); break;
-    case 'reform': {
-      const id = d.id;
-      confirmSheet({ title: 'فرمان اصلاح', text: 'این فرمان یک بار صادر می‌شود و بازگشت ندارد. هزینه و بهای سیاسی‌اش را دیدی؟', ok: 'مُهر کن', onOk: () => act({ t: 'reform', id }, 'فرمان صادر شد.', 'taken') });
-      break;
-    }
+    case 'siege': runAction({ t: 'siege', army: d.army, mode: d.mode }); break;
+    case 'khan': runAction({ t: 'khan', khan: d.khan }); break;
+    case 'road': runAction({ t: 'road', road: d.road }); break;
+    case 'reform': runAction({ t: 'reform', id: d.id }); break;
     case 'set': {
       const v = d.k === 'speed' ? +d.v : d.v;
       app.setSetting(d.k, v); sfx('tap'); render(); break;

@@ -20,6 +20,18 @@ function checkText(t, where) {
   assert.ok(!LATIN_DIGIT.test(t), `${where}: Latin digit in "${t}"`);
   assert.ok(!/undefined|NaN|null|\[object/.test(t), `${where}: broken text "${t}"`);
 }
+// phone-sized items: title at most 4 words, text one sentence of at most 90 characters, polite address
+const FAMILIAR = /(^|[\s«(،؛:])(کن|بکن|نکن|بساز|بگیر|نگیر|ببر|بفرست|بگذار|بکش|ببند|بزن|بپذیر|نپذیر|برو|بیاور|بخر|بده|بمان|بنویس|داری|خودت|تو|می‌شوی|کرده‌ای|کردی|پذیرفتی)(?=[\s.،؛!:)»]|$)/;
+function checkPolite(t, where) { assert.ok(!FAMILIAR.test(t), `${where}: familiar singular in "${t}"`); }
+function checkItem(r, where) {
+  checkText(r.title, where + ' title'); checkText(r.text, where + ' text');
+  assert.ok(r.title.trim().split(/\s+/).length <= 4, `${where}: title over 4 words "${r.title}"`);
+  assert.ok(r.text.length <= 90, `${where}: text over 90 characters (${r.text.length}) "${r.text}"`);
+  assert.ok(!/[.!؟?]\s+\S/.test(r.text), `${where}: more than one sentence "${r.text}"`);
+  if (r.detail !== undefined) checkText(r.detail, where + ' detail');
+  if (r.action) checkText(r.label, where + ' label');
+  for (const t of [r.title, r.text, r.detail || '', r.label || '']) checkPolite(t, where);
+}
 function rng(seed) { let t = seed >>> 0; return () => { t = (t + 0x6D2B79F5) >>> 0; let x = Math.imul(t ^ (t >>> 15), t | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; }
 const gov = g => Object.values(g.state.armies).filter(a => a.side === 'gov');
 const main = g => gov(g).sort((a, b) => (b.inf + b.cav) - (a.inf + a.cav))[0];
@@ -96,6 +108,12 @@ test('every API method returns the contract shape', () => {
   assert.equal(typeof g.serialize(), 'string');
   for (const r of g.reforms()) { checkText(r.fa, 'reform'); checkText(r.effect, 'reform effect'); }
   for (const r of ROADS) checkText(g.roadInfo(r.id).workFa, 'road');
+  const pr = g.prosperity();
+  assert.ok(Number.isInteger(pr.score) && pr.score >= 0 && pr.score <= pr.max && pr.max === 100);
+  checkText(pr.label, 'prosperity'); assert.ok(pr.parts.length >= 4);
+  pr.parts.forEach(x => { checkText(x.fa, 'prosperity part'); assert.ok(Number.isFinite(x.value)); });
+  assert.equal(pr.parts.reduce((t, x) => t + x.value, 0), pr.score);
+  g.objective().suggest.forEach(x => { checkText(x.label, 'suggest'); checkPolite(x.label, 'suggest'); });
 });
 
 test('DIFFICULTIES, DISCLAIMER and INTRO are exported and clean', () => {
@@ -352,7 +370,8 @@ test('advisor: reports are capped, deduplicated, and a standing warning is not r
     const titles = rep.reports.map(r => r.title);
     assert.equal(new Set(titles).size, titles.length);
     rep.reports.forEach(r => { checkText(r.text, 'report'); checkText(r.title, 'title'); assert.ok(['mostowfi', 'sardar', 'anbardar', 'monshi'].includes(r.who)); assert.ok(['good', 'info', 'warn', 'bad'].includes(r.tone)); });
-    goldReports += rep.reports.filter(r => r.title === 'خزانه کسری دارد').length;
+    rep.reports.forEach(r => checkItem(r, 'report'));
+    goldReports += rep.reports.filter(r => r.title === 'کسری خزانه').length;
   }
   assert.ok(goldReports <= 3, 'treasury warning repeated ' + goldReports + ' times (allowed only when it worsens)');
   // a quiet month says nothing
@@ -374,7 +393,7 @@ test('advisor acknowledges a fix that is under way', () => {
   assert.ok(adv && adv.action && adv.action.t === 'build', 'suggests a granary');
   g.do(adv.action);
   adv = g.advice().find(a => a.id === 'unsup_' + m.id);
-  assert.ok(adv.text.includes('در دست ساخت'), adv.text);
+  assert.ok(adv.detail.includes('در دست ساخت'), adv.detail);
 });
 
 test('every ending is reachable: victory, dismissal, timeout', () => {
@@ -425,11 +444,125 @@ test('warnings come at least 3 months before either defeat', () => {
   let firstTrust = null, end = null;
   for (let k = 0; k < 30 && !h.state.over; k++) {
     const t = h.state.turn, rep = h.endTurn();
-    if (firstTrust === null && rep.reports.some(r => r.title === 'اعتماد شاه کم است')) firstTrust = t;
+    if (firstTrust === null && rep.reports.some(r => r.title === 'اعتماد شاه')) firstTrust = t;
     if (h.state.over) end = t;
   }
   assert.equal(h.state.over.result, 'dismissed');
   assert.ok(firstTrust !== null && end - firstTrust >= 3, `trust warning ${firstTrust}, dismissed ${end}`);
+});
+
+// ---------- round 2: guidance, pace, peace ----------
+function followObjective(g, stats) {
+  for (let k = 0; k < 4; k++) {
+    const pb = g.pendingBattle && g.pendingBattle();
+    if (pb) { g.do({ t: 'battle', order: 'auto' }); continue; }
+    const o = g.objective();
+    if (stats && !o.suggest.length && g.state.gold >= 1200) stats.emptyRich++;
+    const x = o.suggest[0];
+    if (!x || !g.can(x.action).ok) break;
+    g.do(x.action);
+  }
+}
+test('following only objective().suggest[0] never starves or leaves pay unpaid, and wins (easy, normal)', () => {
+  for (const diff of ['easy', 'normal']) {
+    for (let seed = 1; seed <= 6; seed++) {
+      const g = createGame({ seed, difficulty: diff });
+      const st = { emptyRich: 0 };
+      for (let k = 0; k < 60 && !g.state.over; k++) {
+        followObjective(g, st);
+        while (g.pendingBattle && g.pendingBattle()) g.do({ t: 'battle', order: 'auto' });
+        const rep = g.endTurn();
+        rep.reports.forEach(r => checkItem(r, `follow ${diff} ${seed}`));
+      }
+      const s = g.state;
+      assert.ok(!s.stats.hungry, `${diff} seed ${seed}: hunger in ${s.stats.hungry} months`);
+      assert.ok(!s.stats.missedPay, `${diff} seed ${seed}: pay missed in ${s.stats.missedPay} months`);
+      assert.equal(s.over && s.over.result, 'victory', `${diff} seed ${seed}: ${s.over && s.over.result}`);
+      assert.equal(st.emptyRich, 0, `${diff} seed ${seed}: no suggestion with a full treasury`);
+    }
+  }
+});
+
+test('a pressing gap becomes the objective, with its remedy first', () => {
+  const g = createGame({ seed: 91 });
+  const m = main(g);
+  m.inf = 6000;                                         // far more mouths than the stores can feed through winter
+  const o = g.objective();
+  assert.equal(o.id, 'urgent'); assert.equal(o.urgent, 'grain');
+  assert.ok(o.title.startsWith('نخست'));
+  assert.equal(o.suggest[0].action.t, 'build');
+  assert.ok(['granary', 'farm'].includes(o.suggest[0].action.b));
+  assert.ok(o.next && o.step);
+});
+
+test('marching: Tehran to Shahrud 2 months, 1 with caravanserais; Shahrud to Sabzevar 2, then 1', () => {
+  const g = createGame({ seed: 92 });
+  const s = g.state, m = main(g);
+  assert.equal(g.path(m.id, 'shahrud').turns, 2);
+  for (const id of ['tehran-semnan', 'semnan-damghan', 'damghan-shahrud']) s.roads[id].improved = true;
+  assert.equal(g.path(m.id, 'shahrud').turns, 1);
+  put(g, m.id, 'shahrud', 3000);
+  assert.equal(g.path(m.id, 'sabzevar').turns, 2);
+  s.roads['shahrud-sabzevar'].improved = true;
+  assert.equal(g.path(m.id, 'sabzevar').turns, 1);
+  s.roads['shahrud-sabzevar'].improved = false; s.date.m = 10;     // winter still slows
+  assert.ok(g.path(m.id, 'sabzevar').turns >= 2);
+});
+
+test('the rush is risky: storming walls without guns is forecast «ضعف»; khans grow dearer on hard', () => {
+  const g = createGame({ seed: 93, difficulty: 'normal' });
+  const m = main(g);
+  put(g, m.id, 'sabzevar', 2500, 0, 0);
+  assert.ok(['poor', 'hopeless'].includes(g.forecast(m.id, 'sabzevar').odds), g.forecast(m.id, 'sabzevar').odds);
+  const h = createGame({ seed: 94, difficulty: 'hard' });
+  const g0 = h.khans().find(k => k.id === 'bojnurd').gift;
+  h.state.turn = 13;
+  assert.ok(h.khans().find(k => k.id === 'bojnurd').gift > g0 * 1.3);
+  const e = createGame({ seed: 95, difficulty: 'easy' });
+  const e0 = e.khans().find(k => k.id === 'quchan').gift; e.state.turn = 13;
+  assert.equal(e.khans().find(k => k.id === 'quchan').gift, e0);
+});
+
+test('finished works and recruits are one low-key line a month', () => {
+  const g = createGame({ seed: 96 });
+  assert.ok(g.do({ t: 'recruit', city: 'tehran', u: 'inf' }).ok);
+  assert.ok(g.do({ t: 'build', city: 'semnan', b: 'granary' }).ok);
+  const rep = g.endTurn();
+  const minor = rep.reports.filter(r => r.minor);
+  assert.equal(minor.length, 1);
+  assert.ok(minor[0].text.startsWith('این ماه:') && minor[0].text.includes('تهران') && minor[0].text.includes('سمنان'), minor[0].text);
+  checkItem(minor[0], 'minor');
+});
+
+test('after victory: prosperity in the score, and continuePeace gives free play without endings', () => {
+  const g = createGame({ seed: 97 });
+  const m = main(g);
+  put(g, m.id, 'mashhad', 8000, 0, 6);
+  g.state.cities.mashhad.siege = { army: m.id, months: 3, mode: 'blockade' };
+  g.state.cities.mashhad.support = 35; g.state.gold = 5000;
+  g.do({ t: 'siege', army: m.id, mode: 'terms' });
+  const over = g.state.over;
+  assert.equal(over.result, 'victory');
+  assert.ok('prosperity' in over.scoreParts);
+  assert.ok(over.epilogue.some(t => t.includes('آبادانی')));
+  assert.ok(g.continuePeace().ok);
+  const s = g.state;
+  assert.equal(s.over, null); assert.equal(s.flags.peace, true); assert.equal(s.flags.victory.result, 'victory');
+  assert.ok(!Object.values(s.armies).some(a => a.side !== 'gov'));
+  assert.equal(g.continuePeace().ok, false);
+  const t0 = s.trust;
+  s.turn = s.maxTurns + 5;
+  for (let k = 0; k < 4; k++) {
+    const rep = g.endTurn();
+    assert.equal(rep.over, null); assert.equal(rep.decision, null);
+    rep.reports.forEach(r => checkItem(r, 'peace'));
+  }
+  assert.equal(s.trust, t0);
+  const o = g.objective();
+  assert.equal(o.id, 'peace');
+  assert.ok(o.suggest.length >= 1);
+  assert.ok(g.do(o.suggest[0].action).ok);
+  assert.ok(g.can({ t: 'recruit', city: 'tehran', u: 'inf' }).ok);
 });
 
 // ---------- fuzz ----------
@@ -456,7 +589,7 @@ function fuzzTurn(g, r) {
     const c = g.can(act), d = g.do(act);
     if (army && army.side !== 'gov' && act.army === a) assert.equal(d.ok, false, 'moved a rebel army');
     assert.equal(typeof c.ok, 'boolean');
-    if (!d.ok) checkText(d.reason, 'fuzz reason ' + JSON.stringify(act));
+    if (!d.ok) { checkText(d.reason, 'fuzz reason ' + JSON.stringify(act)); checkPolite(d.reason, 'reason'); }
   }
   const dec = g.pendingDecision();
   if (dec && r() < 0.8) g.do({ t: 'decide', id: dec.id, option: pick(dec.options).id });
@@ -474,12 +607,13 @@ test('fuzz: 200 random campaigns never crash, never break invariants, never prin
       const rep = g.endTurn();
       invariants(g, `fuzz ${i} turn ${k}`);
       assert.ok(rep.reports.length <= 5);
-      for (const x of rep.reports) { checkText(x.text, `fuzz ${i} report`); checkText(x.title, `fuzz ${i} title`); }
+      for (const x of rep.reports) checkItem(x, `fuzz ${i} report`);
       for (const st of rep.steps) assert.ok(['move', 'battle', 'retreat', 'siege', 'capture', 'built', 'road', 'recruited', 'desert'].includes(st.k));
       if (k % 7 === 0) {
-        for (const a of g.advice()) checkText(a.text, `fuzz ${i} advice`);
-        const o = g.objective(); checkText(o.why, 'objective'); o.blockers.forEach(b => checkText(b, 'blocker'));
-        const dec = g.pendingDecision(); if (dec) { checkText(dec.text, 'decision'); dec.options.forEach(o => o.effects.forEach(e => assert.ok(!BAD.test(e)))); }
+        for (const a of g.advice()) checkItem(a, `fuzz ${i} advice`);
+        const o = g.objective(); checkText(o.why, 'objective'); o.blockers.forEach(b => { checkText(b, 'blocker'); checkPolite(b, 'blocker'); });
+        o.suggest.forEach(x => { checkText(x.label, 'suggest'); checkPolite(x.label, 'suggest'); });
+        const dec = g.pendingDecision(); if (dec) { checkText(dec.text, 'decision'); checkText(dec.detail, 'decision detail'); assert.ok(dec.text.length <= 90, dec.text); dec.options.forEach(o => { checkPolite(o.label, 'option'); o.effects.forEach(e => assert.ok(!BAD.test(e))); }); }
         for (const c of CITIES) g.cityInfo(c.id).notes.forEach(n => checkText(n, 'city note'));
         for (const id in g.state.armies) g.armyInfo(id).notes.forEach(n => checkText(n, 'army note'));
         if (k % 14 === 0) assert.equal(loadGame(g.serialize()).serialize(), g.serialize());

@@ -112,7 +112,7 @@ const C = k => rgb(PAL[k]);
 const col = {
   plain: C('plain'), warm: C('plainWarm'), apricot: C('apricot'), oasis: C('oasis'), meadow: C('meadow'), gorgan: C('gorgan'),
   salt: C('salt'), saltShade: C('saltShade'), sand: C('sand'), rock: C('rock'), deep: C('rockDeep'), slate: C('slate'),
-  snow: C('snow'), foot: C('foothill'), sea: C('sea'), shallow: C('seaShallow'), cypress: C('cypress'), forest: mix(C('cypress'), C('plane'), 0.45),
+  snow: C('snow'), haze: C('haze'), foot: C('foothill'), sea: C('sea'), shallow: C('seaShallow'), cypress: C('cypress'), forest: mix(C('cypress'), C('plane'), 0.45),
 };
 export const SUN = new THREE.Vector3(-0.62, 0.6, 0.5).normalize();          // direction towards the sun
 
@@ -124,7 +124,8 @@ export function buildTerrain() {
   for (let i = 0; i <= nx; i++) { const u = (i - skirt) * step - X0; gx[i] = u < -X0 ? -X0 + (u + X0) * stretch : u > X0 ? X0 + (u - X0) * stretch : u; }
   for (let j = 0; j <= nz; j++) { const v = (j - skirt) * step + Z0; gz[j] = v < Z0 ? Z0 + (v - Z0) * stretch : v > Z1 ? Z1 + (v - Z1) * stretch : v; }
   const W = nx + 1, H = nz + 1, hgt = new Float32Array(W * H);
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) hgt[j * W + i] = heightFn(gx[i], gz[j]);
+  const edgeOf = (x, z) => sstep(0, 70, max(abs(x) - X0, Z0 - z, z - Z1, 0));       // 0 in the core, 1 far out in the skirt
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = gx[i], z = gz[j], e = edgeOf(x, z); let h = heightFn(x, z); if (e > 0 && seaSdf(x, z) > 0) h = lerp(h, 0.2, e); hgt[j * W + i] = h; }
 
   const heightAt = (x, z) => {                                   // bilinear on the core grid (fast, matches the mesh)
     const fi = min(nx - skirt - 0.001, max(skirt, (x + X0) / step + skirt)), fj = min(nz - skirt - 0.001, max(skirt, (z - Z0) / step + skirt));
@@ -148,7 +149,7 @@ export function buildTerrain() {
     if (salt < 1.6) {
       put(col.sand, (1 - sstep(1.05, 1.6, salt)) * 0.85);
       const core = 1 - sstep(0.72, 1.02, salt);
-      put(col.salt, core); put(col.saltShade, core * sstep(0.46, 0.62, fbm(x / 17 + 31, z / 17 + 9)) * 0.75);
+      put(col.salt, core); put(col.saltShade, core * sstep(0.3, 0.8, fbm(x / 26 + 31, z / 26 + 9)) * 0.6);
     }
     // green: the Caspian side of the Alborz, the Gorgan plain, and oases round the towns
     const az = alborzZ(x);
@@ -162,7 +163,7 @@ export function buildTerrain() {
     const green = max(wet, oasis, valley);
     if (green > 0.02) {
       const dry = max(oasis * (0.35 + 0.75 * g1), valley);
-      put(col.oasis, min(0.8, dry * 1.15)); put(col.meadow, sstep(0.6, 1.0, dry) * 0.55);
+      put(col.oasis, min(0.62, dry * 0.95)); put(col.meadow, sstep(0.6, 1.0, dry) * 0.5);
       put(col.meadow, wet * 0.95); put(col.gorgan, wet * sstep(0.3, 0.7, g1 + wet * 0.3));
     }
     // mountains
@@ -172,8 +173,9 @@ export function buildTerrain() {
       else put(col.foot, sstep(1.6, 5, hh));
       put(col.rock, sstep(5, 10.5, hh) * (wet > 0.3 ? sstep(11, 16, hh) : 1));
       put(g1 > 0.5 ? col.deep : col.slate, sstep(10, 15, hh) * 0.85);
-      put(col.snow, sstep(19.5, 22, hh + (wet > 0.3 ? 1.5 : 0)));
+      put(col.snow, sstep(21.5, 24, hh + (wet > 0.3 ? 1.5 : 0)));
     }
+    const eg = edgeOf(x, z); if (eg > 0) put(mix(col.plain, col.haze, 0.45), eg * 0.9);
     // the Caspian
     const s = seaSdf(x, z);
     if (s < 3 && s > 0) put(col.sand, (1 - s / 3) * 0.7);

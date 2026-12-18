@@ -4,6 +4,9 @@ import { app, el, esc, n, sim, st, arr, dateFa, monthFa, ADVISOR, toneOf, faDigi
 import { ic } from './icons.js';
 import { sheet, closeSheet, sheetOpen, pushLayer, removeLayer, lock, toast } from './layers.js';
 import { showEnd } from './screens.js';
+import { letterHtml, minorHtml } from './place.js';
+import { runAction } from './panel.js';
+import { coachWants } from './coach.js';
 import { sfx } from '../audio.js';
 
 let ctx, banner, stack, decChip;
@@ -25,12 +28,14 @@ export function initTurn(game, c) {
 export const getHistory = () => history;
 export function resetTurn() { history.length = 0; hideLetters(true); decChip.hidden = true; closeSheet('decision', true); }
 
-let playAt = 0;
+let playAt = 0, playedFor = null;
 export function onTurnPlay(report) {
+  if (report && playedFor === report) return;     // already started by an early 'turn:done'
+  playedFor = report;
   playAt = performance.now();
   closeSheet('decision', true);
   hideLetters(true);
-  const d = (report && report.date) || (st() && st().date);
+  const d = (st() && st().date) || (report && report.date);   // the month that begins now
   banner.innerHTML = `<div class="mb"><small>${d ? faDigits(d.y) : ''}</small><b>${esc(monthFa(d && d.m))}</b></div>`;
   banner.hidden = false; banner.classList.remove('out'); banner.classList.add('in');
   lock(true);
@@ -43,9 +48,13 @@ export function onTurnPlay(report) {
 }
 
 export function onTurnDone(report) {
+  // the map may finish inside the 'turn:play' dispatch, before our own play handler has run
+  if (!report || playedFor !== report) onTurnPlay(report);
   // the month's name stays up at least ~1.4 s, even when the map plays a short month
   const wait = Math.max(0, 1400 - (performance.now() - playAt));
-  if (wait > 30) { setTimeout(() => onTurnDone(report), wait); playAt = 0; return; }
+  if (wait > 30) setTimeout(() => finishDone(report), wait); else finishDone(report);
+}
+function finishDone(report) {
   lock(false);
   banner.classList.add('out');
   setTimeout(() => { banner.hidden = true; banner.classList.remove('in', 'out'); }, 400);
@@ -58,41 +67,58 @@ export function onTurnDone(report) {
   else if (steps.some(x => x.k === 'built')) setTimeout(() => sfx('build'), 200);
   const d = report && report.delta;
   if (d && (d.gold || d.grain)) ctx.deltaFloat(d);
-  if (reps.length) showLetters(reps);
-  else afterLetters();
+  if (reps.some(r => !r.minor)) showLetters(reps);
+  else {
+    reps.slice(0, 2).forEach((r, i) => setTimeout(() => toast(r.title ? `${r.title}: ${r.text || ''}` : r.text, 'info', 4200), 300 + i * 500));
+    afterLetters();
+  }
 }
 
 // ---------------------------------------------------------------- letters
-function letterHtml(r, i) {
-  const adv = ADVISOR[r.who] || { fa: r.who || 'دربار', icon: 'scroll' };
-  const where = r.cityId || r.armyId;
-  return `<button type="button" class="letter tone-${toneOf(r.tone)}" data-i="${i}" style="--i:${i}">
-    <span class="medal">${ic(adv.icon)}</span>
-    <span class="lt"><small>${esc(adv.fa)}${adv.role ? ` · ${esc(adv.role)}` : ''}</small>${r.title ? `<b>${esc(r.title)}</b>` : ''}<span>${esc(r.text || '')}</span></span>
-    ${where ? `<span class="go">${ic('eye')}</span>` : ''}</button>`;
+// Full letters for what matters; 'minor' lines are listed small under them. A month with only minor
+// news shows no stack at all, just a quiet toast.
+let current = [], opened = new Set(), acted = new Set(), hint = '';
+function drawLetters() {
+  const main = current.map((r, i) => [r, i]).filter(([r]) => !r.minor);
+  const minor = current.filter(r => r.minor);
+  const lb = stack.querySelector('.lbody'); if (!lb) return;
+  const top = lb.scrollTop;
+  lb.innerHTML = hint + main.map(([r, i]) => letterHtml(r, i, { open: opened.has(i), done: acted.has(i) })).join('') +
+    (minor.length ? `<div class="minors"><h4>دیگر خبرها</h4>${minor.map(minorHtml).join('')}</div>` : '');
+  lb.scrollTop = top;
 }
-let current = [];
 function showLetters(reps) {
-  current = reps;
+  current = reps; opened = new Set(); acted = new Set();
   const s = st();
+  hint = coachWants('read') ? `<p class="lhint">${ic('eye')}<span>عریضه‌ای را بزنی، جایش را روی نقشه می‌بینی. دکمهٔ مُهر کارش را همین‌جا انجام می‌دهد.</span></p>` : '';
   stack.innerHTML = `<div class="lhead"><span>${ic('scroll')}<b>عریضه‌های ${esc(dateFa(s && s.date))}</b></span>
     <button type="button" class="seal small" data-a="read" data-coach="read">${ic('check')}<span>خواندم</span></button></div>
-    <div class="lbody">${reps.map(letterHtml).join('')}</div>`;
+    <div class="lbody"></div>`;
+  drawLetters();
   stack.hidden = false; stack.classList.remove('in'); requestAnimationFrame(() => stack.classList.add('in'));
   pushLayer('letters', () => hideLetters());
-  sfx(reps.some(r => r.tone === 'bad') ? 'bad' : 'page');
-  ctx.layout();
+  sfx(reps.some(r => r.tone === 'bad' && !r.minor) ? 'bad' : 'page');
+  ctx.layout(); ctx.coach();
 }
 function hideLetters(silent) {
   if (stack.hidden) return;
   stack.hidden = true; stack.classList.remove('in'); removeLayer('letters');
-  ctx.layout();
+  ctx.layout(); ctx.coach();
   if (!silent) { ctx.coachEvent('read'); afterLetters(); }
 }
 function onStackClick(e) {
-  const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.a === 'read') { sfx('tap'); hideLetters(); return; }
-  if (b.dataset.i != null) {
+  const b = e.target.closest('button, [data-a]'); if (!b) return;
+  if (b.getAttribute('aria-disabled') === 'true') { toast(b.dataset.why || '', 'warn'); sfx('tap'); return; }
+  const a = b.dataset.a;
+  if (a === 'read') { sfx('tap'); hideLetters(); return; }
+  if (a === 'more') { sfx('page'); opened.add(+b.dataset.i); drawLetters(); return; }
+  if (a === 'do') {
+    const L = b.closest('.letter'); const i = L ? +L.dataset.i : -1;
+    let x = null; try { x = JSON.parse(b.dataset.act); } catch (err) { x = null; }
+    runAction(x, ok => { if (ok && i >= 0) acted.add(i); if (!stack.hidden) drawLetters(); });
+    return;
+  }
+  if (a === 'goto') {
     const r = current[+b.dataset.i]; if (!r) return;
     sfx('tap');
     hideLetters();

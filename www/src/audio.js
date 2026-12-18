@@ -80,6 +80,14 @@ const SFX = {
   chime(t) { [1, 2.76, 5.4].forEach((m, i) => tone(SHUR[7] * m, t, { type: 'sine', peak: 0.07 / (i + 1), decay: 1.4 / (i + 1) })); },
   open(t) { tone(420, t, { type: 'sine', peak: 0.05, decay: 0.12, glide: 1.4 }); },
   page(t) { noise(t, { dur: 0.12, peak: 0.08, type: 'highpass', freq: 2500, q: 0.5 }); },
+  // battles: a short clash per round; a rising phrase for a victory, a quiet falling one for a setback
+  clash(t) {
+    noise(t, { dur: 0.22, peak: 0.2, type: 'lowpass', freq: 700 });
+    drum(t, { f: 75, peak: 0.45, decay: 0.25 }); drum(t + 0.16, { f: 95, peak: 0.35, decay: 0.2 });
+    noise(t + 0.05, { dur: 0.07, peak: 0.06, type: 'highpass', freq: 3800, q: 2 });
+  },
+  win(t) { drum(t, { f: 90 }); [3, 5, 7, 8, 10].forEach((k, i) => pluck(SHUR[k], t + 0.1 + i * 0.14, 0.12, 1.1)); drum(t + 0.8, { f: 85, peak: 0.35 }); },
+  setback(t) { [7, 5, 4, 3].forEach((k, i) => pluck(SHUR[k] / 2, t + i * 0.2, 0.11, 1.2)); },
 };
 
 export function sfx(name) {

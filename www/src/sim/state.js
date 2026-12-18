@@ -21,7 +21,7 @@ const START_HOLD = {
 const START_ARMIES = [
   { side: 'gov', name: 'اردوی سلطان‌مراد میرزا', at: 'tehran', inf: 2500, cav: 0, art: 2 },
   { side: 'rebel', name: 'سواران سالار', at: 'nishapur', inf: 1000, cav: 2000, art: 0, field: true },
-  { side: 'rebel', name: 'پادگان سبزوار', at: 'sabzevar', inf: 1000, cav: 0, art: 0, garrison: true },
+  { side: 'rebel', name: 'پادگان سبزوار', at: 'sabzevar', inf: 1500, cav: 0, art: 0, garrison: true },
   { side: 'rebel', name: 'پادگان نیشابور', at: 'nishapur', inf: 1200, cav: 200, art: 0, garrison: true },
   { side: 'rebel', name: 'پادگان مشهد', at: 'mashhad', inf: 2500, cav: 500, art: 0, garrison: true },
   { side: 'rebel', name: 'پادگان ترشیز', at: 'torshiz', inf: 500, cav: 0, art: 0, garrison: true },

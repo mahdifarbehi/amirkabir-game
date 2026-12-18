@@ -28,17 +28,18 @@ export function createParticles() {
     puff:  { c: rgb(PAL.plaster), a: 0.6, s: 0.8, up: 0.5, spread: 0.6, life: 0.9 },
     mist:  { c: rgb(PAL.haze), a: 0.55, s: 3.2, up: 1.2, spread: 2.4, life: 1.8 },
   };
-  function one(kind, x, y, z, k = 1, tint = null) {
+  function one(kind, x, y, z, k = 1, tint = null, sk = 1) {
     const K = KIND[kind] || KIND.dust, i = head; head = (head + 1) % N;
     pos[i * 3] = x + (Math.random() - 0.5) * K.spread * k; pos[i * 3 + 1] = y + Math.random() * 0.3; pos[i * 3 + 2] = z + (Math.random() - 0.5) * K.spread * k;
     vel[i * 3] = (Math.random() - 0.5) * K.spread * 0.8; vel[i * 3 + 1] = K.up * (0.6 + Math.random() * 0.8); vel[i * 3 + 2] = (Math.random() - 0.5) * K.spread * 0.8;
     const c = tint || K.c;
-    base[i * 5] = c[0]; base[i * 5 + 1] = c[1]; base[i * 5 + 2] = c[2]; base[i * 5 + 3] = K.a; base[i * 5 + 4] = K.s * k * (0.7 + Math.random() * 0.6);
+    base[i * 5] = c[0]; base[i * 5 + 1] = c[1]; base[i * 5 + 2] = c[2]; base[i * 5 + 3] = K.a; base[i * 5 + 4] = K.s * sk * (0.7 + Math.random() * 0.6);
     life[i] = span[i] = K.life * (0.7 + Math.random() * 0.6);
   }
   return {
     points,
-    burst(kind, x, y, z, n, k = 1, tint = null) { for (let i = 0; i < n; i++) one(kind, x, y, z, k, tint); },
+    // k spreads the burst out, sk scales the puffs themselves
+    burst(kind, x, y, z, n, k = 1, tint = null, sk = 1) { for (let i = 0; i < n; i++) one(kind, x, y, z, k, tint, sk); },
     setEmitter(key, x, y, z, kind, rate) { emitters.set(key, { x, y, z, kind, rate, acc: 0 }); },
     clearEmitters(prefix) { for (const k of [...emitters.keys()]) if (!prefix || k.startsWith(prefix)) emitters.delete(k); },
     busy() { return alive > 0 || emitters.size > 0; },
@@ -72,10 +73,23 @@ function alphaGeo(t, colour, alphaLo, alphaHi) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 4));
   return g;
 }
-// One soft mound of haze per veiled town (instanced: one draw call for all of them).
+// The veil over a town the government does not hold: a low, soft lid of haze in the shape of the wall
+// (all towns share the same rounded square), instanced: one draw call for all of them.
+function veilGeo(colour) {
+  const n = 32, rings = [[0.995, 0.0, 0.0], [0.975, 0.5, 0.4], [0.86, 0.92, 0.52], [0.5, 1.0, 0.58], [0, 1.0, 0.6]];
+  const pos = [], col = [];
+  const P = (a, k) => { const c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)), r = rings[k][0] / Math.pow(c ** 4 + s ** 4, 0.25); pos.push(Math.cos(a) * r, rings[k][1], Math.sin(a) * r); col.push(colour[0], colour[1], colour[2], rings[k][2]); };
+  for (let i = 0; i < n; i++) {
+    const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
+    for (let k = 0; k < rings.length - 1; k++) { P(a0, k); P(a1, k + 1); P(a1, k); if (rings[k + 1][0] > 0) { P(a0, k); P(a0, k + 1); P(a1, k + 1); } }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 4));
+  return g;
+}
 export function createHaze(cap) {
   const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: true });
-  const mesh = new THREE.InstancedMesh(alphaGeo(T.mist, rgb(PAL.haze), 0.5, 0.92), mat, cap);
+  const mesh = new THREE.InstancedMesh(veilGeo(rgb(PAL.haze)), mat, cap);
   mesh.count = 0; mesh.frustumCulled = false; mesh.renderOrder = 3;
   const lift = new THREE.Mesh(mesh.geometry, mat.clone()); lift.visible = false; lift.renderOrder = 4;          // the one that lifts on capture
   return { mesh, lift };

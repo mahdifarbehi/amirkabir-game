@@ -23,8 +23,10 @@ const CSS = `
 #city .cv-tag.sel{background:${PAL.gold};color:${PAL.ink}}
 #city .cv-tag.sel svg{stroke:${PAL.ink}}
 #city .cv-tag.sel::before{background:${PAL.gold}}
+#city .cv-tag.sel .pips i{border-color:${PAL.ink}}#city .cv-tag.sel .pips i.on{background:${PAL.ink}}
 #city .cv-tag:focus-visible{outline:2px solid ${PAL.goldLight};outline-offset:2px}
-@media (max-height:430px){#city .cv-tag{font-size:11px;padding:3px 5px}#city .cv-tag svg{width:14px;height:14px}}
+@media (max-height:430px){#city .cv-tag{font-size:11px;padding:3px 5px}#city .cv-tag svg{width:15px;height:15px}
+  #city .cv-tag .nm{display:none}#city .cv-tag.sel .nm{display:inline}}
 `;
 
 const GLYPH = {
@@ -46,14 +48,15 @@ export function makeTags(container, { onTap }) {
   function add(b, label, maxLevel) {
     const el = document.createElement('button');
     el.type = 'button'; el.className = 'cv-tag'; el.dataset.b = b;
-    el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${GLYPH[b]}</svg><span>${label}</span>` +
+    el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${GLYPH[b]}</svg><span class="nm">${label}</span>` +
       (b === 'court' ? '' : `<span class="pips">${'<i></i>'.repeat(maxLevel)}</span>`) + `<span class="ham"><svg viewBox="0 0 24 24">${HAMMER}</svg></span>`;
     el.setAttribute('aria-label', label);
     el.addEventListener('click', e => { e.stopPropagation(); onTap(b); });
     el.addEventListener('pointerdown', e => e.stopPropagation());
     layer.append(el);
-    tags.set(b, { el, label, x: 0, y: 0, vis: true });
+    tags.set(b, { el, label, x: 0, y: 0, vis: true, w: 0, h: 0 });
   }
+  const measure = t => { t.w = t.el.offsetWidth; t.h = t.el.offsetHeight; };
   return {
     add,
     set(b, level, building) {
@@ -62,11 +65,26 @@ export function makeTags(container, { onTap }) {
       t.el.querySelectorAll('.pips i').forEach((p, i) => p.classList.toggle('on', i < level));
       t.el.setAttribute('aria-label', t.label + (b === 'court' ? '' : ' ' + level) + (building ? ' ...' : ''));
     },
-    select(b) { for (const [k, t] of tags) t.el.classList.toggle('sel', k === b); },
-    place(b, x, y, visible) {
-      const t = tags.get(b); if (!t) return;
-      if (t.vis !== visible) { t.vis = visible; t.el.style.visibility = visible ? '' : 'hidden'; }
-      if (visible && (Math.abs(t.x - x) > 0.3 || Math.abs(t.y - y) > 0.3)) { t.x = x; t.y = y; t.el.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px) translate(-50%,calc(-100% - 7px))`; }
+    select(b) { for (const [k, t] of tags) { t.el.classList.toggle('sel', k === b); t.w = 0; } },
+    // entries: [{ b, x, y, visible }] with x, y the anchor on the building. Tags never overlap: a tag that
+    // would cover one lower on the screen moves up above it (its pointer still stands over its building).
+    placeAll(entries) {
+      const list = entries.map(e => ({ ...e, t: tags.get(e.b) })).filter(e => e.t);
+      for (const e of list) {
+        if (e.t.vis !== e.visible) { e.t.vis = e.visible; e.t.el.style.visibility = e.visible ? '' : 'hidden'; }
+        if (e.visible && !e.t.w) measure(e.t);
+      }
+      const shown = list.filter(e => e.visible).sort((a, b) => b.y - a.y), done = [];
+      for (const e of shown) {
+        for (let guard = 0; guard < 6; guard++) {
+          const hit = done.find(o => Math.abs(o.x - e.x) < (o.t.w + e.t.w) / 2 + 3 && Math.abs(o.y - o.t.h / 2 - (e.y - e.t.h / 2)) < (o.t.h + e.t.h) / 2 + 3);
+          if (!hit) break;
+          e.y = hit.y - hit.t.h - 4;
+        }
+        done.push(e);
+        const t = e.t;
+        if (Math.abs(t.x - e.x) > 0.3 || Math.abs(t.y - e.y) > 0.3) { t.x = e.x; t.y = e.y; t.el.style.transform = `translate(${Math.round(e.x)}px,${Math.round(e.y)}px) translate(-50%,calc(-100% - 7px))`; }
+      }
     },
     dispose() { layer.remove(); tags.clear(); },
   };

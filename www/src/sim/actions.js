@@ -24,7 +24,8 @@ export function buildEffect(id, b, lvl) {     // text for going from lvl to lvl+
 
 export function termsGift(s, id) { return Math.round((s.cities[id].support * 8 + cityById[id].tier * 80) / 10) * 10; }
 export function khanGift(s, k) {
-  const base = KHANS[k].gift * DIFF[s.difficulty].gift;
+  // the longer Salar holds on, the dearer a khan's loyalty (DIFF.giftRise a month; shown in every khan panel)
+  const d = DIFF[s.difficulty], base = KHANS[k].gift * d.gift * (1 + d.giftRise * (s.turn - 1));
   return Math.max(100, Math.round((base - (s.flags['giftCut_' + k] || 0)) / 10) * 10);
 }
 // what a khan needs to see before he takes the gift
@@ -76,7 +77,7 @@ function checkers(s, a) {
       if (!ga && !gb) return no(`دست‌کم یک سر راه باید در دست دولت باشد؛ ${cname(r.a)} و ${cname(r.b)} هیچ‌کدام نیستند.`);
       if (govEnemyCity(s, r.a) || govEnemyCity(s, r.b)) return no(`${cname(govEnemyCity(s, r.a) ? r.a : r.b)} در دست دشمن است؛ زیر تیر دشمن راه نمی‌سازند.`);
       const busy = Object.values(s.roads).filter(x => x.work).length;
-      if (busy >= 2) return no('کار دو راه در جریان است و معمار بیشتری نداریم؛ صبر کن یکی تمام شود.');
+      if (busy >= 2) return no('کار دو راه در جریان است و معمار بیشتری نداریم؛ صبر کنید تا یکی تمام شود.');
       const cost = roadWorkCost(r);
       if (s.gold < cost) return short(s, cost);
       return { ok: true, cost: { gold: cost }, info: `ساخت کاروانسرا و هموار کردن راه: ${monthsFa(r.len)} کار. پس از آن هزینه راه برای حرکت و آذوقه ۱ می‌شود (اکنون ${faNum(r.cost)}).`,
@@ -87,7 +88,7 @@ function checkers(s, a) {
       if (!ar || ar.side !== 'gov') return no('این سپاه از آنِ ما نیست.');
       if (!s.cities[a.to]) return no('چنین مقصدی نیست.');
       if (a.to === ar.at) return { ok: true, info: ar.dest ? 'فرمان حرکت لغو شد؛ سپاه همین‌جا می‌ماند.' : 'سپاه همین‌جاست.', run: () => { ar.dest = null; ar.path = []; ar.prog = 0; } };
-      if (s.flags.winterCamp && !s.cities[ar.at].siege) return no('سپاه تا بهار در قشلاق است؛ این را خودت پذیرفتی. فروردین دوباره راه می‌افتد.');
+      if (s.flags.winterCamp && !s.cities[ar.at].siege) return no('سپاه تا بهار در قشلاق است، چنان که خودتان فرمودید؛ فروردین دوباره راه می‌افتد.');
       const p = findPath(s, 'gov', ar.at, a.to);
       if (!p) return no(`راهی به ${cname(a.to)} نیست.`);
       const turns = etaTurns(s, ar, p.path);
@@ -102,8 +103,8 @@ function checkers(s, a) {
       if (inf < 0 || cav < 0 || art < 0) return no('شمار نادرست است.');
       if (inf > ar.inf || cav > ar.cav || art > ar.art) return no(`${ar.name} این‌قدر ندارد: ${faNum(ar.inf)} پیاده، ${faNum(ar.cav)} سوار، ${faNum(ar.art)} توپ.`);
       if (inf + cav + art === 0) return no('چیزی برای جدا کردن انتخاب نشده است.');
-      if (inf + cav === 0) return no('توپ بی‌سرباز راه نمی‌رود؛ چند سرباز هم همراهش کن.');
-      if (ar.inf - inf + ar.cav - cav === 0) return no('همه را جدا نکن؛ دست‌کم چند سرباز باید در سپاه اول بماند.');
+      if (inf + cav === 0) return no('توپ بی‌سرباز راه نمی‌رود؛ چند سرباز هم همراهش کنید.');
+      if (ar.inf - inf + ar.cav - cav === 0) return no('همه را جدا نکنید؛ دست‌کم چند سرباز باید در سپاه اول بماند.');
       return { ok: true, info: `ستونی از ${menFa(inf + cav)} جدا می‌شود.`,
         run: () => {
           ar.inf -= inf; ar.cav -= cav; ar.art -= art;
@@ -174,7 +175,7 @@ function checkers(s, a) {
         run: (ctx) => {
           s.gold -= r.cost; s.reforms[a.id] = true; addTrust(s, 3 + (r.trust || 0));   // the Shah sees a working government, minus the political price
           chronicle(s, 'monshi', `${r.fa} آغاز شد.`);
-          if (ctx) ctx.notes.push({ who: 'monshi', tone: 'good', title: r.fa, text: `${r.fa} آغاز شد. ${r.effect}.`, prio: 40 });
+          if (ctx) ctx.notes.push({ who: 'monshi', tone: 'good', title: r.fa, text: `${r.fa} آغاز شد.`, detail: `${r.effect}.`, prio: 40 });
         } };
     }
     case 'decide': {
