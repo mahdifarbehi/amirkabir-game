@@ -5,6 +5,14 @@
 export const MONTHS = ['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
 export const START = { y: 1227, m: 8 };          // m is 1-based
 export const MAX_TURNS = 36;                     // Aban 1230 (Nov 1851): Amir Kabir's dismissal. The hard clock.
+                                                 // («آرام» gives 48: state.maxTurns holds the clock of a campaign.)
+
+// The three difficulties, for the new-game screen.
+export const DIFFICULTIES = [
+  { id:'easy',   fa:'آرام',   blurb:'سالار پشت دیوارهایش می‌ماند و دربار صبور است. ۴۸ ماه فرصت؛ برای ساختن و تماشا کردن.' },
+  { id:'normal', fa:'متعادل', blurb:'سالار بیشتر دفاع می‌کند و تنها یک بار، با خبر از پیش، دست به حمله می‌زند. ۳۶ ماه فرصت.' },
+  { id:'hard',   fa:'دشوار',  blurb:'سالار فعال است: به یاری شهرهای محاصره‌شده می‌آید و شهرهای بی‌پادگان را پس می‌گیرد. دربار بی‌صبر است.' },
+];
 
 // season of a 1-based month: 'spring' 1-3, 'summer' 4-6, 'autumn' 7-9, 'winter' 10-12
 export const seasonOf = m => (m <= 3 ? 'spring' : m <= 6 ? 'summer' : m <= 9 ? 'autumn' : 'winter');
@@ -73,9 +81,9 @@ export const BUILDINGS = {
 
 // Three kinds of troops.
 export const UNITS = {
-  inf: { fa:'سرباز پیاده', short:'پیاده', batch:500, cost:220, upkeep:0.06, grain:0.10, needs:1 },   // needs = barracks level
-  cav: { fa:'سوار',        short:'سوار',  batch:300, cost:240, upkeep:0.10, grain:0.14, needs:2 },
-  art: { fa:'توپ',         short:'توپ',   batch:2,   cost:300, upkeep:8,    grain:1.0,  needs:3 },
+  inf: { fa:'سرباز پیاده', short:'پیاده', batch:500, cost:220, upkeep:0.04, grain:0.10, needs:1 },   // needs = barracks level
+  cav: { fa:'سوار',        short:'سوار',  batch:300, cost:240, upkeep:0.07, grain:0.14, needs:2 },
+  art: { fa:'توپ',         short:'توپ',   batch:2,   cost:300, upkeep:6,    grain:1.0,  needs:3 },
 };
 
 // stance at start: 'hostile' (Salar's ally), 'wavering' (waits to see who wins).
@@ -84,9 +92,9 @@ export const UNITS = {
 // for a Qara'i chief in this war, so he stays unnamed. Mashhad's walls are 2, not 3: Hamza Mirza and Yar Mohammad
 // wrecked its walls and guns in late 1848 (history.md, S1).
 export const KHANS = {
-  bojnurd: { fa:'جعفرقلی‌خان شادلو', tribe:'ایل شادلو',    seat:'bojnurd', gift:500, stance:'hostile'  },
-  quchan:  { fa:'سام‌خان ایلخانی',   tribe:'ایل زعفرانلو', seat:'quchan',  gift:350, stance:'wavering' },
-  torbat:  { fa:'خان تربت',          tribe:'ایلات تربت',   seat:'torbat',  gift:450, stance:'wavering' },
+  bojnurd: { fa:'جعفرقلی‌خان شادلو', tribe:'ایل شادلو',    seat:'bojnurd', gift:600, stance:'hostile'  },
+  quchan:  { fa:'سام‌خان ایلخانی',   tribe:'ایل زعفرانلو', seat:'quchan',  gift:400, stance:'wavering' },
+  torbat:  { fa:'خان تربت',          tribe:'ایلات تربت',   seat:'torbat',  gift:500, stance:'wavering' },
 };
 
 export const cityById = Object.fromEntries(CITIES.map(c => [c.id, c]));

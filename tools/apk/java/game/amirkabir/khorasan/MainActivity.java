@@ -135,11 +135,14 @@ public class MainActivity extends Activity {
         // If nobody handles it: first press does nothing, a second press within 2 s exits.
         final String js = "(function(){try{var e=new Event('backbutton',{cancelable:true});"
                 + "document.dispatchEvent(e);return e.defaultPrevented?'1':'0';}catch(x){return '0';}})()";
-        web.evaluateJavascript(js, value -> {
-            if ("\"1\"".equals(value) || "1".equals(value)) return;
-            long now = SystemClock.elapsedRealtime();
-            if (now - lastBack < 2000) finish();
-            lastBack = now;
+        web.evaluateJavascript(js, new android.webkit.ValueCallback<String>() {
+            @Override
+            public void onReceiveValue(String value) {
+                if ("\"1\"".equals(value) || "1".equals(value)) return;
+                long now = SystemClock.elapsedRealtime();
+                if (now - lastBack < 2000) finish();
+                lastBack = now;
+            }
         });
     }
 

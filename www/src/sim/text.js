@@ -46,3 +46,14 @@ export const HOW_FA = { assault: 'با یورش', surrender: 'با تسلیم', 
 
 // Checks used by the tests: no invisible direction marks in any text the sim produces.
 export const BAD_MARKS = /[\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
+
+// Shown before a new game. Every claim here is in docs/history.md (Salar from 1846; Mashhad rose in August 1848;
+// Amir Kabir chief minister in Aban 1227 / Oct-Nov 1848; deficit about one million toman).
+export const DISCLAIMER = 'این بازی از تاریخ الهام گرفته است، نه بازگویی دقیق آن. زمان، شمار سپاهیان و بسیاری از رویدادها ساده شده‌اند و برخی گزینه‌ها ساخته بازی است.';
+
+export const INTRO = [
+  { title: 'خراسان در آشوب', text: 'از سال ۱۸۴۶ میلادی، در روزگار محمدشاه، حسن خان سالار در خراسان سر به شورش برداشت. برخی خان‌های ایل‌ها با او همراه شدند و شهرها یکی‌یکی از دست دولت رفت.' },
+  { title: 'مشهد بر می‌خیزد', text: 'در تابستان ۱۲۲۷ (اوت ۱۸۴۸) مردم مشهد بر سپاه دولت شوریدند. ده روز بعد محمدشاه درگذشت و ناصرالدین شاه جوان به تخت نشست.' },
+  { title: 'صدراعظم تازه', text: 'در آبان ۱۲۲۷ میرزا تقی‌خان امیرکبیر صدراعظم شد. خزانه تهی بود و کسری را حدود یک میلیون تومان برآورد کردند. مشهد در دست سالار بود.' },
+  { title: 'کار تو', text: 'تو جای امیرکبیری. خزانه را سرپا کن، سپاه بساز، غله و انبار و کاروانسرا فراهم کن و مشهد را پس بگیر: با محاصره، با امان‌نامه یا با یورش. مشاورانت هر ماه می‌گویند چه کم است و چرا.' },
+];

@@ -270,4 +270,31 @@ Landscape phone 800x360 up to 1280x720; must stay usable in portrait. Touch targ
 - Never fabricate a test result, a measurement or a historical fact.
 
 ## Departures
-(none yet)
+- Sim: movement carries progress between months; a road dearer than the month's movement points takes two months (a desert stage with 2 points), instead of "always at least one road a month". Winter still costs 1 point.
+- Sim: only supplied armies eat from the granaries; an unsupplied army forages and loses 8% a month instead.
+- Sim: the winner of a battle loses 3-25% (not 10-25%), so crushing a small garrison is cheap; the loser 30-50% as written.
+- Sim: a failed assault lifts the siege and the attackers fall back; a successful one sacks the town (its bazaar drops one level), so terms and surrender are the "bloodless" way that also keeps the town rich.
+- Sim: siege effects (stores −1, support down) start in the month the army arrives.
+- Sim: wavering khans' towns are neutral ground: passable for moves and supply, not besiegeable; only hostile khans block.
+- Sim: difficulties follow the owner-intent brief: «آرام» = Salar never leaves his walls, no court drift, 48 months; «متعادل» = one telegraphed counter-move per campaign, prevented by 500 men in the target town, sorties only against a besieger 1.6x weaker; «دشوار» = the full Salar (relief, retake, regrowth, sorties at 1.15x).
+- Sim: each reform gives trust +3 (the Shah sees a working government) minus its political price, so "trust rises on reforms" and "a political price" both hold.
+- Sim data: Mashhad walls 2 (history.md: walls wrecked late 1848); the Torbat khan is unnamed (history.md found no Qara'i chief in this war).
+
+## Sim API additions
+
+Everything below is additive; section 4 holds unchanged.
+- Exports from `www/src/sim/index.js` besides `createGame` / `loadGame`: `DIFFICULTIES` (`[{id, fa, blurb}]`, labels آرام / متعادل / دشوار), `DISCLAIMER` (string), `INTRO` (`[{title, text}]`, 4 cards, for the new-game screen), `ADVISORS` (`{mostowfi:{fa,role},...}`), `ODDS_FA`, `REFORMS`, `faNum`, `faDigits`, and the data tables `MONTHS, CITIES, ROADS, BUILDINGS, UNITS, KHANS`.
+- `game.roadInfo(id)` -> `{ id, a, b, aFa, bFa, kind, kindFa, cost, baseCost, len, improved, work, workCost, workFa, can }`. Road improvement is called «ساخت کاروانسرا و هموار کردن راه» in every text (`workFa`).
+- `game.reforms()` -> `[{ id, fa, cost, effect, price, done, history, note, req, can }]`; `game.khans()` -> `[{ id, fa, tribe, seat, stance, stanceFa, gift, can }]`.
+- `objective()` also returns `suggest: [{ label, action }]` (ready, currently valid actions; the UI can offer them as one-tap buttons) and `cityId` (where to focus).
+- `advice()` items also carry `title` and, when there is a one-tap fix, `action` (valid now).
+- `pendingDecision()` also returns `history` ('documented' | 'mixed' | 'abstraction'), `source` (Persian note on the source), `final` (true for Salar's fate after victory), and per option `ok`, `reason?`, `cost?`. A decision left open at month end takes its cautious option and the report says so. After victory `pendingDecision()` returns `salar_fate`; `decide` is the only action allowed once `state.over` is set.
+- `do()` results: `split` returns `{ ok, army: newArmyId }`; actions that change the world at once (terms, khan gift, reform) may return `notes: [{ who, tone, title, text }]` to toast.
+- `forecast()`: for kind `move` / `none`, `odds` is `null` and `oddsFa` is `''`.
+- `cityInfo(id)` -> `{ id, fa, en, note, tier, walls, owner, ownerFa, b, build, buildings:[{ b, fa, job, level, max, next:{level,cost,turns,effect}|null, building, can, now }], recruit:[{ u, fa, n, cost, needs, can }], queue, income:{tax,bazaar,grain,grainAvg}|null, granaryCap, supply:{role:'depot'|'supplied'|'none', text}, siege:null|{ army, months, mode, support, stores, drop, dropParts:[{n,fa}], isolated, terms:{ok,gift,at,reason?}, assault:{odds,oddsFa,ours,theirs,walls}, defenders }, support, stores, khan:null|{ id, fa, tribe, seat, stance, stanceFa, gift, riders, need, can }, armies:[ids], militia, roads:[{ road, to, toFa, kind, cost, improved, work, can }], notes:[fa] }`.
+- `armyInfo(id)` also returns `name, side, inf, cav, art, locationFa, mp, garrison, canMergeWith:[ids]`; `order` is `null | { dest, destFa, path:[from at], eta }`.
+- `economy()` also returns `guns`, `trust`, `monthsLeft`.
+- State additions: `maxTurns` (36, or 48 on «آرام»), `rng`, `nextId`, `decision` (pending decision id), `ai:{plan, used, fieldId}`, `seen` (advisor memory), `stats` (won, lost, bloodless, lowestTrust, captured, mashhadHow...), `armies[].prog` (movement carried over). `armies[].path` holds the remaining hops and does not include `at`.
+- `over` = `{ result, turn, months, date, title, epilogue:[fa...] }`, plus on victory `{ how, rank, rankFa, rankText, score, scoreParts, fate }` (`fate` is set by the `salar_fate` decision, which also appends to `epilogue`).
+- Capture steps may have `how:'inside'` (Mashhad opened from within, as in history) besides the four in section 4.
+

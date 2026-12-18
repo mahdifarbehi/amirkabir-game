@@ -139,7 +139,7 @@ step "verify"
 apksigner verify --verbose --min-sdk-version 24 "$OUT" | head -8
 echo "www files in APK: $(unzip -Z1 "$OUT" | grep -c '^assets/www/.*[^/]$')  (in www/: $(find "$B/assets/www" -type f | wc -l))"
 ls -l "$OUT" | awk '{print "size:", $5, "bytes"}'
-"$AAPT2" dump badging "$OUT" | grep -E "^(package|sdkVersion|targetSdkVersion|application-label:|launchable-activity|uses-permission|supports-screens|uses-feature)" || true
+"$AAPT2" dump badging "$OUT" | grep -E "^(package|minSdkVersion|sdkVersion|targetSdkVersion|application-label:|launchable-activity|uses-permission|supports-screens|uses-feature)" || true
 echo "uses-permission count: $("$AAPT2" dump badging "$OUT" | grep -c '^uses-permission' || true)"
 "$AAPT2" dump xmltree --file AndroidManifest.xml "$OUT" | grep -E "screenOrientation|hardwareAccelerated|enableOnBackInvokedCallback" || true
 echo "OK $OUT"
