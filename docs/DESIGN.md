@@ -1,0 +1,273 @@
+# امیرکبیر: شورش خراسان — design and code contract
+
+Written by the lead (creative director). This is the single source of truth for every agent. If you must
+depart from it, do it, and add one line under "Departures" at the bottom saying what and why.
+
+## 1. The game in one paragraph
+
+You are Amir Kabir, new chief minister of a bankrupt Iran, Aban 1227 (Nov 1848). Khorasan is in revolt under
+Salar, who holds Mashhad. One turn is one month. You have 36 months before the court brings you down. You
+build a working government out of four buildings and roads, raise and feed an army, march it east along real
+geography, win over or break the tribal khans, and take Mashhad back, by storm, by siege or from the inside.
+Advisors tell you what is wrong and why; you decide. Calm, readable, Persian, phone-first (landscape).
+
+Pillars: (1) one problem leads to the next (money -> army -> grain -> roads -> siege); (2) few rules that
+interact; (3) nothing hidden: every cost and forecast is shown before you commit; (4) the map is alive and
+shows what you built; (5) mistakes cost time, not the game.
+
+## 2. Rules (the sim team may tune numbers, not concepts)
+
+**Top bar (the only always-visible numbers):** date, خزانه gold (+net/month), غله grain (+net/month),
+سپاه soldiers, اعتماد شاه trust 0-100.
+
+**Cities** (13, see `www/src/sim/data.js`): owner gov / rebel / khan. Each has four buildings, level 0-3
+(tier-1 towns stop at 2): بازار income, کشتزار grain, انبار storage + supply depot, سربازخانه recruiting.
+One construction per city at a time; it takes 1-2 turns; cost shown; visible on the map when done.
+
+**Money per month:** tax by tier + bazaar levels x trade, minus troop pay. If gold would go below 0: pay is
+missed, some men desert, trust falls. No debt.
+
+**Grain per month:** farm levels x fertility x season (spring 1, summer 2, autumn 1, winter 0), minus what
+troops eat. Stock is capped by total granary capacity. Short of grain: desertion and trust loss.
+
+**Supply:** an army is supplied if a road path of total cost <= 4 leads from it to a gov city with a granary
+(level >= 1), not passing through an enemy-held city. Plain road cost is in data (2 or 3); an improved road
+costs 1. Unsupplied armies lose 8% of their men a month and fight at 70%. This is the logistics game:
+forward granaries and improved roads let you reach Mashhad.
+
+**Roads:** improve a road (cost and `len` turns) when you hold at least one end and the other end is not
+enemy-held. Improved = cost 1 for movement and supply.
+
+**Armies:** stacks of men on a city node: inf (پیاده), cav (سوار), art (توپ, counted in guns). Movement
+points 2 a turn (3 if all cavalry; 1 less in winter, but always at least one road). You give a destination;
+the army follows the cheapest path over several turns. Orders are carried out when the month ends, and the
+map animates it. Armies at the same node can merge; an army can split.
+
+**Recruiting:** in a gov city with a barracks. Level 1: infantry. Level 2: + cavalry. Level 3: + guns.
+Batches per month = barracks level. Recruits appear next month in that city.
+
+**Battle** (auto-resolved, forecast always shown first as one of: برتری قاطع / برتری / برابر / ضعف / ضعف سخت):
+power = inf x 1 + cav x 1.3 + guns x 60 in the field. Behind walls the defender multiplies by 1 + 0.4 x walls.
+Small seeded luck (+-10%). Loser retreats to the nearest friendly city with 30-50% losses; never wiped out
+unless it has nowhere to go. Winner loses 10-25%.
+
+**Siege:** an army that ends its move at an enemy city besieges it. Every city of the enemy has `support`
+(هواداری شورش, 0-100) and `stores` (months of food). Each month of siege: stores -1, support falls (faster
+with guns, faster if the city has no road link to another rebel-held city). The player can at any time:
+- یورش assault: attacker cavalry counts 0.4; each 2 guns cancel 0.2 of the wall multiplier (min x1).
+- محاصره keep the blockade (default).
+- امان‌نامه terms: if support <= 40 the city opens its gates for a gift of gold. Deterministic, shown.
+The city also falls when stores reach 0 or support reaches 0. A weak besieger can be attacked by a sortie.
+Mashhad fell from the inside in history (see docs/history.md): support is the main road to victory, assault
+is the fast, bloody one.
+
+**Khans** (Bojnurd, Quchan, Torbat; Jajarm follows Bojnurd): hostile or wavering. A khan submits when you
+pay his gift while a gov army at least as strong as his horsemen stands at his seat or on an adjacent node
+(wavering khans: any army of 1000+ adjacent is enough). Then his towns become gov and he adds some cavalry.
+Or besiege him like any city. When Mashhad falls or its support drops below 25, remaining khans submit.
+
+**Rebels (AI):** Salar keeps garrisons and one field army. It (a) relieves a besieged city if the besieger
+looks weak, (b) retakes an adjacent gov-held Khorasan town with a small garrison. Every plan is announced
+one month ahead by the sardar ("سواران سالار رو به سبزوار گرد آمده‌اند"). No random disasters.
+
+**Trust (اعتماد شاه):** starts 70. Falls slowly while Mashhad is in revolt (court intrigue, from month 6),
+on defeats, lost towns, missed pay, hunger. Rises on towns retaken, khans won, reforms. 0 = dismissed.
+Month 36 without Mashhad = dismissed. Both are defeat endings with their own epilogue.
+
+**Reforms (اصلاحات):** 4-5 one-time purchases with a lasting effect and a political price, real ones only
+(budget reform / تنظیم دفتر مالیه, new army drill / نظام جدید, post houses / چاپارخانه, arsenal / قورخانه,
+smallpox inoculation / آبله‌کوبی). They are the long-term "I built a government" layer and feed the score.
+
+**Decisions (events):** about 8, each triggered by game state, never by dice, each with two real options
+and stated consequences. Flag in the text file which are documented history and which are abstractions
+(foreign mediation is NOT documented for this war: do not present it as history).
+
+**Objectives:** the advisor always names one current objective, derived from state (first unmet step of:
+balance the treasury -> raise an army -> secure grain -> base at Shahrud -> enter Khorasan (Sabzevar or the
+northern road) -> isolate Mashhad -> take Mashhad). It says why it matters and what blocks it. It never
+locks actions.
+
+**Endings:** victory (Mashhad taken; rank from months used, trust, treasury, reforms, towns won without
+blood; then Salar's fate decision and a short historical epilogue), two defeats. All replayable; 3 difficulties.
+
+## 3. Code layout and ownership
+
+```
+www/index.html            shell (lead)
+www/src/app.js            the bus between sim, view and ui (lead)            DO NOT change its API
+www/src/main.js           boot, turn flow, save/load (lead)
+www/src/sim/*             SIM team. Pure JS, no DOM, deterministic, runs in node.
+www/src/view/*            VIEW team. WebGL2 map. No game rules.
+www/src/ui/*, www/css/*   UI team. DOM, Persian RTL. No game rules.
+www/src/audio.js          UI team (WebAudio synth, no asset files)
+tests/*                   whoever owns the code under test
+```
+Plain ES modules, no bundler, no framework, no CDN (the APK is offline). Third-party files only with an open
+licence, recorded in `docs/LICENSES.md`.
+
+## 4. The sim API (contract)
+
+```js
+import { createGame, loadGame } from './sim/index.js';
+const game = createGame({ seed: 1234, difficulty: 'normal' });   // 'easy' | 'normal' | 'hard'
+game.state                 // plain JSON (see below). Read it freely. Never write it outside the sim.
+game.can(action)           // -> { ok:true, cost:{gold,grain}?, info? } | { ok:false, reason:'متن فارسی' }
+game.do(action)            // -> same shape; applies it if ok
+game.forecast(armyId, cityId) // -> { kind:'battle'|'siege'|'move'|'none', odds:'crushing'|'good'|'even'|'poor'|'hopeless',
+                           //      oddsFa, ours, theirs, walls, etaTurns, path:[cityId...], supplied:bool, notes:[fa...] }
+game.path(armyId, cityId)  // -> { path:[cityId...], turns, blockedAt?:cityId } | null
+game.endTurn()             // -> TurnReport (below). Resolves orders, AI, economy, events.
+game.economy()             // -> { gold, goldIn, goldOut, goldNet, grain, grainIn, grainOut, grainNet, grainCap,
+                           //      soldiers, lines:[{fa, amount, kind:'gold'|'grain'}] }
+game.cityInfo(id)          // -> everything a city panel needs (buildings with next cost/turns/effect text,
+                           //    recruit options with can/cost, siege status, support, khan terms, supply role)
+game.armyInfo(id)          // -> { men, power, supplied, supplyFrom, location, order, upkeep, eats, notes }
+game.objective()           // -> { id, title, why, blockers:[fa...], progress:0..1, done:[ids] }
+game.advice()              // -> standing issues right now: [{ id, who, tone, text, cityId?, armyId? }]
+game.pendingDecision()     // -> null | { id, who, title, text, options:[{id, label, effects:[fa...]}] }
+game.serialize()           // -> string ;  loadGame(string) -> game
+```
+`who` is an advisor: `mostowfi` (treasury, میرزا یوسف مستوفی), `sardar` (army), `anbardar` (grain),
+`monshi` (chronicler: events, politics). `tone`: good | info | warn | bad.
+
+Actions (`game.do`):
+```js
+{ t:'build', city, b:'bazaar'|'farm'|'granary'|'barracks' }
+{ t:'recruit', city, u:'inf'|'cav'|'art' }
+{ t:'road', road }                       // improve
+{ t:'move', army, to }                   // set destination (to === current city cancels)
+{ t:'split', army, inf, cav, art }       // detach that many into a new army on the same node
+{ t:'merge', army, into }
+{ t:'siege', army, mode:'blockade'|'assault'|'terms' }   // terms resolves at once; assault at month end
+{ t:'khan', khan }                       // pay the gift
+{ t:'reform', id }
+{ t:'decide', id, option }
+```
+
+State (JSON, stable field names):
+```js
+{ v, seed, difficulty, turn, date:{y,m}, gold, grain, trust, over:null|{result:'victory'|'dismissed'|'timeout', ...},
+  cities: { [id]: { id, owner, b:{bazaar,farm,granary,barracks}, build:null|{b,left}, queue:[{u,n}],
+                    support, stores, siege:null|{army,months,mode}, khan?:id } },
+  roads:  { [id]: { id, improved:bool, work:null|{left} } },
+  armies: { [id]: { id, side:'gov'|'rebel'|'khan', name, at:cityId, inf, cav, art, dest:null|cityId,
+                    path:[cityId...], garrison:bool, supplied:bool } },
+  khans:  { [id]: { id, stance:'hostile'|'wavering'|'gov' } },
+  reforms: { [id]: true }, flags:{}, log:[...] }
+```
+
+TurnReport (what `endTurn` returns; the view animates `steps`, the ui shows `reports`):
+```js
+{ turn, date, steps: [                      // in order; the view plays them
+    { k:'move', army, from, to },           // one road hop
+    { k:'battle', at, attacker, defender, winner:'gov'|'rebel'|'khan', lossA, lossD, kind:'field'|'assault'|'sortie' },
+    { k:'retreat', army, from, to },
+    { k:'siege', city, army, support, stores },
+    { k:'capture', city, by, how:'assault'|'surrender'|'terms'|'khan' },
+    { k:'built', city, b, level }, { k:'road', road }, { k:'recruited', city, army, u, n },
+    { k:'desert', army, n, why:'pay'|'grain'|'supply' } ],
+  reports: [ { who, tone, title, text, cityId?, armyId? } ],   // already deduplicated and ordered, max ~5
+  delta: { gold, grain, trust }, decision: null|{...}, over: null|{...} }
+```
+All player-facing game text (reports, reasons, decisions, epilogues) is produced by the sim in Persian.
+The ui owns only interface chrome. Persian style: plain modern Persian with light period flavour; numbers
+through `faNum`; no invisible direction marks (U+200E/U+200F); ZWNJ (U+200C) is fine and expected.
+
+## 5. The app bus (`www/src/app.js`)
+
+```js
+import { app } from './app.js';
+app.game                         // current game or null (menu)
+app.sel                          // { type:'city'|'army'|'road'|null, id }
+app.select(type, id)             // anyone may call; emits 'select'
+app.pick                         // null | { army, onPick(cityId) }  target-picking mode for moves
+app.startPick(armyId, cb) / app.endPick()
+app.settings                     // { quality:'low'|'mid'|'high', sound:bool, music:bool, speed:1|2 }
+app.on(evt, fn) / app.emit(evt, data)
+// events: 'game' (new/loaded), 'state' (after any change), 'select', 'pick', 'turn:play' (report),
+//         'turn:done' (report), 'settings', 'toast' ({text,tone}), 'focus' ({type,id})
+app.act(action)                  // game.do + emits 'state' (+ 'toast' with the reason on failure)
+app.endTurn()                    // runs game.endTurn, emits 'turn:play'; the view calls app.turnPlayed() when
+                                 // its animation ends (main falls back after a timeout), then 'turn:done'
+```
+View contract: `import { initView } from './view/index.js'; const view = initView(canvas)`;
+`view.setInsets({top,right,bottom,left})` (px covered by ui), `view.focusCity(id)`, `view.stats()`
+(`{fps, drawCalls, tris}`), `view.destroy()`. The view listens to the bus and reads `app.game.state`.
+UI contract: `import { initUI } from './ui/index.js'; initUI(document.getElementById('ui'))`.
+
+### Update after reading the owner's handoff (binding)
+
+- Rendering is **Three.js 0.187** (a well-supported, MIT-licensed renderer), vendored in
+  `www/vendor/three/` and resolved by the import map in `index.html` (`import * as THREE from 'three'`,
+  `three/addons/utils/BufferGeometryUtils.js`). Still no bundler: `www/` is served as static files.
+  CSS is loaded with `<link>` tags in `index.html` or injected by JS, never `import './x.css'`.
+- Two scenes, two teams, two canvases (only one renders at a time):
+  - MAP team: `www/src/view/index.js` + `www/src/view/map/*` draws the campaign map on `<canvas id="map">`.
+    It must stop rendering while `app.cityView` is set.
+  - CITY team: `www/src/view/city/*`, entry `initCityView(container)` with `container = <div id="city">`.
+    It shows the close-up of any government town (our own generator, one kit for all 13 towns; not a
+    port of the Codex Tehran) when the bus emits `'cityview'` with a city id, and
+    releases its GPU memory when it emits `null`. `main.js` toggles nothing: the city team adds/removes the
+    class `on` on `#city`.
+- `app.openCity(id)` / `app.closeCity()` / `app.cityView` are on the bus. Only gov-held cities can be
+  entered (owner decision: no live view of a city you do not control; you get reports instead).
+- `app.newGame({difficulty, seed})`, `app.continueGame()`, `app.hasSave()`, `app.saveInfo()`, `app.toMenu()`,
+  `app.clearSave()` exist (main.js). The bus event `'screen'` is `'menu'` or `'game'`.
+- The owner's earlier playtests of the Tehran prototype failed on: unclear next action, too many numbers,
+  unclear reports, too few actions per turn. Every team treats these four as the bar.
+- **Owner instruction (2026-12-18, during this build): study what Codex built, but do not let it bias the
+  design, not even how Tehran looks. Design as if for the first time.** So the handoff project is evidence
+  about what was tried and what the owner said, never a template: do not port its city, its HUD or its
+  palette. Section 6 below is our own art direction and it binds every team.
+- Test hooks: `index.html?new=normal&seed=7` starts a game at once; `&noanim` skips month animation.
+  Screenshot tool: `tools/shot.mjs` (read its header).
+
+## 6. Art direction (ours, designed fresh; binds map, city and ui)
+
+**One idea: the game is a Persian miniature that came alive, and the government is run on paper.**
+
+World (map and city scenes): a sunlit, slightly toy-like low-poly diorama seen from a high angle, coloured
+like a Qajar-era miniature rather than like a realistic landscape. Flat shading, vertex colours, no
+textures, soft warm key light with cool blue shadows, a pale gold haze toward the horizon. Shapes are few,
+bold and readable at phone size: every building type has its own silhouette AND its own accent colour, so
+it is recognisable at a glance and for colour-blind players:
+- bazaar: a long barrel-vaulted arcade with a row of small domes, **saffron** awnings;
+- fields and qanat: striped plots in **fresh green and wheat**, a line of qanat wells, poplars;
+- granary: a tight cluster of plain **mud-white beehive domes**;
+- barracks: a square parade yard with **indigo** tents and a tall flagpole;
+- mosque/shrine: **turquoise** dome (Mashhad's shrine: **gold** dome, two minarets);
+- citadel (Tehran's Arg, governors' houses): pale plaster walls, **rose-pink Qajar tile** bands, a garden
+  with a long pool and cypresses.
+Land: ochre and apricot plains, salt-white desert, plum and slate mountains with clean snow caps, a
+lapis-and-turquoise Caspian. Trees are cypress (dark, tall) and plane/poplar (round, light). Sides:
+government **emerald with gold lion-and-sun**, Salar **crimson**, khans **slate blue**; always shown by
+banner shape as well as colour (gov: swallow-tail, rebel: plain square, khan: triangular).
+Shared colours live in `www/src/view/palette.js` (lead). Both scene teams import it and stay inside it.
+
+Interface: the player is a minister, so the interface is **his desk**. Panels are sheets of warm cream
+paper with dark ink text (readable in daylight on a cheap screen), a thin **lapis and gold illuminated
+border** (تذهیب) at the head, and section titles in lapis. Orders are sealed: the confirm buttons are ink
+seals (مُهر); reports from advisors arrive as short letters (عریضه) with the advisor's seal medallion and a
+coloured edge for tone. The persistent bars (top and bottom) are deep lapis with gold hairlines and ivory
+text so the world stays the brightest thing on screen. Accent for the main action "ماه بعد": gold.
+Typeface: Vazirmatn for everything that must be read; one OFL Persian display face is allowed for titles
+only if it stays legible (record the licence). Icons are simple inline SVG line glyphs in the same ink.
+Numbers are few; status is said in words and colour first.
+Landscape phone 800x360 up to 1280x720; must stay usable in portrait. Touch targets >= 44 px.
+
+## 7. Working rules for every agent
+
+- This server (claude-dev) only holds the files. Never install, build, run node, run tests, start servers
+  or browsers here. Everything runs in the lab box through `tools/box.sh` (run from the project root):
+  `tools/box.sh run 'node tests/sim.test.mjs'` syncs and runs. The box serves `www/` at
+  http://127.0.0.1:8080 ; Playwright (`playwright-core`, in `/srv/tools/node_modules`, set
+  `NODE_PATH=/srv/tools/node_modules`) with `/usr/bin/chromium` takes screenshots; write them to
+  `out/` in the box and fetch with `tools/box.sh pull out/NAME out` to look at them (Read the PNG).
+- Change nothing outside `personal/amir-kabir`. Never write to any `.claude` folder.
+- Stay in your own files (section 3). Other agents are editing theirs at the same time. Do not run
+  `git commit`, `git add`, `git stash` or `git checkout`: the lead commits.
+- Do not ask the human anything. Decide, note it, continue.
+- Never fabricate a test result, a measurement or a historical fact.
+
+## Departures
+(none yet)

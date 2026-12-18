@@ -1,0 +1,21 @@
+/* Shell layout, owned by the lead. The ui team's styles live in ui.css. */
+@font-face { font-family: "Vazirmatn"; src: url("../fonts/Vazirmatn.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+:root {
+  --ink: #0f2a2e; --ink2: #153a3f; --panel: rgba(15, 42, 46, .93); --line: rgba(226, 178, 84, .42);
+  --gold: #e6b655; --gold2: #f3d28a; --ivory: #f6efdf; --mute: #a9b8b4;
+  --good: #7fcf9a; --warn: #f0b64a; --bad: #e8705f; --gov: #2f8f6b; --rebel: #b23a3a; --khan: #5b7a99;
+  --safe-t: env(safe-area-inset-top, 0px); --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px); --safe-l: env(safe-area-inset-left, 0px);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0f2a2e; color: var(--ivory);
+  font-family: "Vazirmatn", "Noto Naskh Arabic", Tahoma, sans-serif; -webkit-user-select: none; user-select: none;
+  overscroll-behavior: none; touch-action: none; }
+#map, #city { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#city { display: none; }
+#city.on { display: block; }
+#ui { position: fixed; inset: 0; pointer-events: none; }
+#ui > * { pointer-events: auto; }
+#boot { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #0f2a2e;
+  color: var(--gold); font-size: 34px; font-weight: 700; letter-spacing: .02em; transition: opacity .5s; z-index: 99; }
+#boot.off { opacity: 0; pointer-events: none; }
