@@ -56,7 +56,6 @@ async function boot() {
   sim = await import('./sim/index.js');
   app.sim = sim;
   try { const v = await import('./view/index.js'); app.view = v.initView(document.getElementById('map')); app.viewReady = true; } catch (e) { fail('view', e); }
-  try { const c = await import('./view/city/index.js'); app.city = c.initCityView(document.getElementById('city')); } catch (e) { fail('city', e); }
   try { const u = await import('./ui/index.js'); u.initUI(document.getElementById('ui')); } catch (e) { fail('ui', e); }
   document.getElementById('boot').classList.add('off');
   // test hooks: ?new=normal starts at once, ?seed=N fixes the seed, ?continue=1 loads the save

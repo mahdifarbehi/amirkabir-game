@@ -312,6 +312,10 @@ battle opens or closes it emits `'battle'` with the pending battle or `null` (th
 facing each other near `at`, tiny soldiers, dust and flashes only).
 
 ## Departures
+- Lead, 18:22 UTC: the separate city close-up scene (`view/city`, `<div id="city">`) is CUT. It produced a
+  second, denser Tehran that did not match the map's own town. There is one continuous world: the map's
+  zoomed-in town IS the city view. `app.openCity(id)` now means "fly in close to this town" and
+  `app.closeCity()` "return to the previous camera"; the map keeps rendering. `app.city` does not exist.
 - Sim: movement carries progress between months; a road dearer than the month's movement points takes two months (a desert stage with 2 points), instead of "always at least one road a month". Winter still costs 1 point.
 - Sim: only supplied armies eat from the granaries; an unsupplied army forages and loses 8% a month instead.
 - Sim: the winner of a battle loses 3-25% (not 10-25%), so crushing a small garrison is cheap; the loser 30-50% as written.
