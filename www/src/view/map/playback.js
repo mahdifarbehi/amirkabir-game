@@ -12,7 +12,7 @@ const SIDECOL = { gov: rgb(PAL.govLight), rebel: rgb(PAL.rebelLight), khan: rgb(
 const ease = u => u * u * (3 - 2 * u), back = u => { const s = 1.7, v = u - 1; return v * v * ((s + 1) * v + s) + 1; };
 
 export function createPlayback(C) {
-  let groups = [], gi = -1, t = 0, scale = 1, active = false;
+  let groups = [], gi = -1, t = 0, scale = 1, active = false, silent = false;
   const _a = { x: 0, z: 0, dir: 0 }, _b = { x: 0, z: 0 };
   const st = () => (app.game && app.game.state) || {};
 
@@ -108,7 +108,7 @@ export function createPlayback(C) {
         C.rebuildTown(s.city); C.syncHaze();
         C.fx.clearEmitters('siege:' + s.city);
         C.pulse(t.x, t.z, t.R * 1.19 + 2.2, by === 'gov' ? PAL.goldLight : by === 'khan' ? PAL.khanLight : PAL.rebelLight);
-        C.fx.burst('spark', t.x, 1.2, t.z, 26, t.R * 0.9, SIDECOL[by]); C.fx.burst('spark', t.x, 1.6, t.z, 12, t.R * 0.5);
+        C.fx.burst('spark', t.x, 1.2, t.z, 20, t.R * 0.9, SIDECOL[by], 0.55); C.fx.burst('spark', t.x, 1.6, t.z, 9, t.R * 0.5, null, 0.55);
         C.markLabels();
       },
       tick(s, u) { if (s.skip || !s.opens) return; C.liftSet(ease(u)); if (Math.random() < 0.3) { const t = C.TOWN[s.city]; C.fx.burst('mist', t.x, 1.2, t.z, 1, t.R * 0.45); } },
@@ -167,13 +167,16 @@ export function createPlayback(C) {
     active = false; groups = []; gi = -1;
     try { C.popMesh.visible = false; C.lift(null, false); } catch (e) { /* ignore */ }
     for (const id in C.vis.armies) C.vis.armies[id].moving = false;
-    try { C.done(); } catch (e) { console.error('[map] playback end', e); try { app.turnPlayed(); } catch (e2) { /* ignore */ } }
+    const quiet = silent; silent = false;
+    try { if (quiet) C.resync(); else C.done(); } catch (e) { console.error('[map] playback end', e); if (!quiet) { try { app.turnPlayed(); } catch (e2) { /* ignore */ } } }
   }
   return {
     playing: () => active,
-    play(report) {
+    // opts.silent: a local flourish (no month is waiting for it): ends with a re-sync only
+    play(report, opts) {
       try {
         if (active) finish();
+        silent = !!(opts && opts.silent);
         const steps = ((report && report.steps) || []).filter(s => s && H[s.k]).map(s => Object.assign({}, s));
         groups = [];
         for (const s of steps) {

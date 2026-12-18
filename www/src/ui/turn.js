@@ -7,6 +7,7 @@ import { showEnd } from './screens.js';
 import { letterHtml, minorHtml } from './place.js';
 import { runAction } from './panel.js';
 import { coachWants } from './coach.js';
+import { battlePending, openBattle } from './battle.js';
 import { sfx } from '../audio.js';
 
 let ctx, banner, stack, decChip;
@@ -129,6 +130,7 @@ function onStackClick(e) {
 
 // ---------------------------------------------------------------- decision, then the end
 function afterLetters() {
+  if (battlePending()) { openBattle(afterLetters); return; }   // battles first, one at a time
   const dec = sim('pendingDecision');
   if (dec) { showDecision(); return; }
   if (st() && st().over) { showEnd(); return; }

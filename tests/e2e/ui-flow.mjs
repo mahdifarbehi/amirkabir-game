@@ -18,6 +18,7 @@ const page = await ctx.newPage();
 const errors = [];
 page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text().slice(0, 300)); });
 page.on('pageerror', e => errors.push('pageerror: ' + String(e).slice(0, 400)));
+page.on('response', r => { if (r.status() >= 400) errors.push(`http ${r.status()}: ${r.url()}`); });
 
 let n = 0;
 const log = [];

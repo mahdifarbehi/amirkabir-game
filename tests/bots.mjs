@@ -1,10 +1,12 @@
 // Scripted players. They play whole campaigns through the public sim API only, over many seeds and the three
 // difficulties, and print a table. Run in the lab box: tools/box.sh run 'node tests/bots.mjs'
 //   node tests/bots.mjs [seeds=20] [bot=all] [difficulty=all] [--verbose]
+// Columns: bt f/w = battles fought/won (median); hun/pay = campaigns with hunger / with missed pay; prosp = median prosperity of wins.
 import { createGame } from '../www/src/sim/index.js';
 
 const args = process.argv.slice(2).filter(a => !a.startsWith('--'));
 const VERBOSE = process.argv.includes('--verbose');
+const TRACE = process.argv.includes('--battles');     // print every battle, round by round
 const SEEDS = +(args[0] || 20);
 const ONLY = args[1] && args[1] !== 'all' ? args[1] : null;
 const DIFFS = args[2] && args[2] !== 'all' ? [args[2]] : ['easy', 'normal', 'hard'];
@@ -170,7 +172,33 @@ const BOTS = {
     if (m && c.s.cities[m.at].siege && r() < 0.15 && g.forecast(m.id, m.at).odds === 'good') c.act({ t: 'siege', army: m.id, mode: 'assault' });
   } },
   e: { fa: 'does nothing', play() {} },
+  f: { fa: 'only objective().suggest[0], battles on auto', battle: 'auto', play(g, mem) { follow(g, mem); } },
+  g: { fa: 'only objective().suggest[0], counters the scout in battle', battle: 'counter', play(g, mem) { follow(g, mem); } },
 };
+const BATTLE_MODE = { a: 'counter', b: 'auto', c: 'counter', d: 'auto', e: 'auto' };
+function follow(g, mem) {
+  for (let k = 0; k < 4; k++) {
+    const x = g.objective().suggest[0];
+    if (!x || !g.do(x.action).ok) break;
+    mem.acts++;
+  }
+}
+// a reader of the scout: the order whose outlook (from the scout's sighting) is best, the sardar's pick on a tie
+const RANK = { good: 2, even: 1, poor: 0 };
+function fight(g, mode) {
+  for (let n = 0; g.pendingBattle() && n < 30; n++) {
+    const b = g.pendingBattle();
+    let order = 'auto';
+    if (mode === 'counter') {
+      const rec = b.orders.find(o => o.id === b.recommend);
+      const best = b.orders.filter(o => o.ok && !['withdraw', 'auto'].includes(o.id)).sort((x, y) => RANK[y.outlook] - RANK[x.outlook])[0];
+      order = RANK[best.outlook] > RANK[rec.outlook] ? best.id : b.recommend;
+    }
+    if (TRACE && b.round === 1) console.log(`T${g.state.turn} ${b.kind} at ${b.at}: ${b.ours.inf}/${b.ours.cav}/${b.ours.art} m${b.ours.morale} vs ${b.theirs.name} ${b.theirs.inf}/${b.theirs.cav}/${b.theirs.art} m${b.theirs.morale} walls ${b.walls} scout ${b.scout.expect}${b.scout.sure ? '!' : '?'} rec ${b.recommend} | ${b.orders.map(o => o.id + ':' + o.outlook).join(' ')}`);
+    const r = g.do({ t: 'battle', order });
+    if (TRACE) { for (const x of r.rounds || []) console.log(`   r${x.round} ${x.ours} vs ${x.theirs}: -${x.lossOurs} / -${x.lossTheirs}, morale ${x.moraleOurs}/${x.moraleTheirs}`); if (r.done) console.log(`   => ${r.result.winner}: ${r.result.text} (trust ${g.state.trust})`); }
+  }
+}
 
 // ---------- runner ----------
 function play(bot, seed, difficulty) {
@@ -179,7 +207,9 @@ function play(bot, seed, difficulty) {
   let idle = 0, maxIdle = 0, idleMonths = 0;
   for (let i = 0; i < 60 && !g.state.over; i++) {
     const before = mem.acts;
+    fight(g, BOTS[bot].battle || BATTLE_MODE[bot]);
     BOTS[bot].play(g, mem);
+    fight(g, BOTS[bot].battle || BATTLE_MODE[bot]);
     if (mem.acts === before) { idle++; idleMonths++; maxIdle = Math.max(maxIdle, idle); } else idle = 0;
     if (g.state.turn === 18) mem.gold18 = g.state.gold;
     const rep = g.endTurn();
@@ -193,13 +223,14 @@ function play(bot, seed, difficulty) {
   const s = g.state;
   if (s.over && s.over.result === 'victory' && g.pendingDecision()) g.do({ t: 'decide', id: 'salar_fate', option: 'execute' });
   return { result: s.over ? s.over.result : 'none', months: s.over ? s.over.months : s.turn, lowestTrust: s.stats.lowestTrust, how: s.stats.mashhadHow,
-    won: s.stats.won, lost: s.stats.lost, deserted: s.stats.deserted, bloodless: s.stats.bloodless, rank: s.over && s.over.rankFa, maxIdle, idleMonths, acts: mem.acts, gold18: mem.gold18 ?? s.gold };
+    won: s.stats.won, lost: s.stats.lost, battles: s.stats.battles || 0, battlesWon: s.stats.battlesWon || 0, hungry: s.stats.hungry || 0, missedPay: s.stats.missedPay || 0,
+    prosperity: g.prosperity().score, deserted: s.stats.deserted, bloodless: s.stats.bloodless, rank: s.over && s.over.rankFa, maxIdle, idleMonths, acts: mem.acts, gold18: mem.gold18 ?? s.gold };
 }
 
 const median = xs => { if (!xs.length) return null; const v = [...xs].sort((a, b) => a - b); return v[Math.floor((v.length - 1) / 2)]; };
 const pad = (x, n) => String(x).padEnd(n);
 const rows = [];
-console.log(`${pad('bot', 4)}${pad('diff', 8)}${pad('win%', 6)}${pad('med.mo', 7)}${pad('range', 8)}${pad('lowTr', 6)}${pad('lost/won', 9)}${pad('maxIdle', 8)}${pad('acts/mo', 8)}${pad('gold@18', 8)}how Mashhad fell / losses`);
+console.log(`${pad('bot', 4)}${pad('diff', 8)}${pad('win%', 6)}${pad('med.mo', 7)}${pad('range', 8)}${pad('lowTr', 6)}${pad('lost/won', 9)}${pad('bt f/w', 8)}${pad('hun/pay', 8)}${pad('prosp', 6)}${pad('maxIdle', 8)}${pad('acts/mo', 8)}${pad('gold@18', 8)}how Mashhad fell / losses`);
 for (const bot of Object.keys(BOTS)) {
   if (ONLY && ONLY !== bot) continue;
   for (const diff of DIFFS) {
@@ -212,9 +243,11 @@ for (const bot of Object.keys(BOTS)) {
     const row = { bot, diff, win: Math.round(100 * wins.length / res.length), med: median(ms), lo: ms.length ? Math.min(...ms) : '-', hi: ms.length ? Math.max(...ms) : '-',
       lowTrust: median(res.map(r => r.lowestTrust)), lost: median(res.map(r => r.lost)), wonB: median(res.map(r => r.won)), maxIdle: median(res.map(r => r.maxIdle)),
       acts: (res.reduce((t, r) => t + r.acts / Math.max(1, r.months), 0) / res.length).toFixed(1), gold18: median(res.map(r => r.gold18)),
+      bt: `${median(res.map(r => r.battles))}/${median(res.map(r => r.battlesWon))}`, hp: `${res.filter(r => r.hungry).length}/${res.filter(r => r.missedPay).length}`,
+      prosp: median(wins.map(r => r.prosperity)) ?? '-', minBattles: Math.min(...wins.map(r => r.battles)),
       how: Object.entries(how).map(([k, v]) => `${k} ${v}`).join(', '), losses: Object.entries(losses).map(([k, v]) => `${k} ${v}`).join(', ') };
     rows.push(row);
-    console.log(`${pad(bot, 4)}${pad(diff, 8)}${pad(row.win, 6)}${pad(row.med ?? '-', 7)}${pad(`${row.lo}-${row.hi}`, 8)}${pad(row.lowTrust, 6)}${pad(`${row.lost}/${row.wonB}`, 9)}${pad(row.maxIdle, 8)}${pad(row.acts, 8)}${pad(row.gold18, 8)}${row.how}${row.losses ? ' | lost: ' + row.losses : ''}`);
+    console.log(`${pad(bot, 4)}${pad(diff, 8)}${pad(row.win, 6)}${pad(row.med ?? '-', 7)}${pad(`${row.lo}-${row.hi}`, 8)}${pad(row.lowTrust, 6)}${pad(`${row.lost}/${row.wonB}`, 9)}${pad(row.bt, 8)}${pad(row.hp, 8)}${pad(row.prosp, 6)}${pad(row.maxIdle, 8)}${pad(row.acts, 8)}${pad(row.gold18, 8)}${row.how}${row.losses ? ' | lost: ' + row.losses : ''}`);
   }
 }
 export { rows };

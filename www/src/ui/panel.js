@@ -4,11 +4,13 @@ import { ic } from './icons.js';
 import { govCity, enemyCity, khanCity, armyPanel, roadPanel, placeTitle, cityKind, banner, costLine, costOf, rowState, letterHtml, minorHtml, remedyBtn } from './place.js';
 import { toast, sheet, closeSheet, confirmSheet, pushLayer, removeLayer } from './layers.js';
 import { idleCities, showObjective, objectiveCity } from './hud.js';
+import { battlePending, openBattle, battleOpen, minimizeBattle } from './battle.js';
+import { almanacHtml, aboutTown } from './almanac.js';
 import { sfx } from '../audio.js';
 
 let P, head, body, ctx;
 let mode = null;            // null | { kind:'tab', tab } | { kind:'sel', type, id } | { kind:'pick', army }
-let courtTab = 'now';
+let courtTab = 'now', almTab = 'towns';
 let flashB = null;
 const TAB_TITLE = { court: ['court', 'دربار'], cities: ['city', 'شهرها'], armies: ['army', 'سپاه'], reforms: ['reform', 'اصلاحات'], settings: ['gear', 'تنظیمات'] };
 
@@ -49,6 +51,7 @@ function showSel(type, id) {
   show(); render(true);
 }
 function show() {
+  if (battleOpen()) minimizeBattle();          // the battle waits on its chip while the panel is used
   if (P.hidden) { P.hidden = false; P.classList.remove('in'); requestAnimationFrame(() => P.classList.add('in')); }
   pushLayer('panel', () => { close(true); });
   ctx.layout(); ctx.coach();
@@ -78,15 +81,20 @@ function render(resetScroll) {
     } else if (mode.type === 'city') {
       t = placeTitle('city', mode.id);
       const k = cityKind(mode.id);
-      h = k === 'gov' ? govCity(mode.id) : k === 'khan' ? khanCity(mode.id) : enemyCity(mode.id);
+      h = (k === 'gov' ? govCity(mode.id) : k === 'khan' ? khanCity(mode.id) : enemyCity(mode.id)) + aboutTown(mode.id, rowState.about === mode.id);
       if (k === 'gov') t.extra = app.cityView === mode.id
-        ? `<button type="button" class="hbtn" data-a="leave">${ic('map')}<span>نقشه</span></button>`
-        : `<button type="button" class="hbtn" data-a="enter" data-id="${esc(mode.id)}" data-coach="enter">${ic('enter')}<span>ورود به شهر</span></button>`;
+        ? `<button type="button" class="hbtn" data-a="leave">${ic('map')}<span>بازگشت به نقشه</span></button>`
+        : `<button type="button" class="hbtn" data-a="enter" data-id="${esc(mode.id)}" data-coach="enter">${ic('eye')}<span>نمای نزدیک</span></button>`;
     } else if (mode.type === 'army') { t = placeTitle('army', mode.id); h = armyPanel(mode.id); }
     else if (mode.type === 'road') { t = placeTitle('road', mode.id); h = roadPanel(mode.id); }
   } catch (e) {
     console.error('[ui] panel render failed', e);
     h = `<p class="mute">این بخش اکنون در دسترس نیست.</p>`;
+  }
+  // «نبرد در پیش است» on the army and the town that fight, with the way back to the battle sheet
+  const bt = mode.kind === 'sel' && battlePending();
+  if (bt && ((mode.type === 'city' && bt.at === mode.id) || (mode.type === 'army' && bt.ours && bt.ours.army === mode.id))) {
+    h = `<div class="battlebar">${ic('swords')}<span>نبرد در پیش است</span><button type="button" class="seal small" data-a="battle">نقشهٔ نبرد</button></div>` + h;
   }
   head.innerHTML = `<span class="picon">${t.icon}</span><span class="ptitle"><b>${esc(t.title)}</b>${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</span>
     ${t.extra || ''}<button type="button" class="x" data-a="close" aria-label="بستن">${ic('close')}</button>`;
@@ -98,7 +106,8 @@ function render(resetScroll) {
 // ------------------------------------------------------------------ tabs
 const letter = (a, i) => (a.minor ? minorHtml(a) : letterHtml(a, i, { open: true }));
 function courtView() {
-  const tabs = `<div class="subtabs">${[['now', 'اکنون'], ['reports', 'گزارش‌ها'], ['accounts', 'حساب‌ها']].map(([k, fa]) => `<button type="button" data-a="court-tab" data-t="${k}" class="${courtTab === k ? 'on' : ''}">${fa}</button>`).join('')}</div>`;
+  const tabs = `<div class="subtabs">${[['now', 'اکنون'], ['reports', 'گزارش‌ها'], ['accounts', 'حساب‌ها'], ['almanac', 'دانشنامه']].map(([k, fa]) => `<button type="button" data-a="court-tab" data-t="${k}" class="${courtTab === k ? 'on' : ''}">${fa}</button>`).join('')}</div>`;
+  if (courtTab === 'almanac') return tabs + almanacHtml(almTab);
   if (courtTab === 'reports') {
     const hist = ctx.history();
     return tabs + (hist.length ? hist.map(m => `<h3 class="month">${esc(dateFa(m.date))}</h3>${m.reports.map(letter).join('')}`).join('') : '<p class="empty">هنوز گزارشی نرسیده است. پس از هر ماه، مشاوران آنچه را رخ داده می‌نویسند.</p>');
@@ -375,6 +384,9 @@ function onClick(e) {
     return;
   }
   switch (a) {
+    case 'battle': sfx('open'); openBattle(); break;
+    case 'alm-tab': almTab = d.t; sfx('page'); render(true); break;
+    case 'about-town': rowState.about = rowState.about === d.id ? '' : d.id; sfx('page'); render(); break;
     case 'do': { let x = null; try { x = JSON.parse(d.act); } catch (err) { x = null; } runAction(x); break; }
     case 'close': sfx('tap'); close(); break;
     case 'sel': sfx('tap'); app.select(d.type, d.id); if (d.type === 'city' || d.type === 'army') ctx.focus(d.type, d.id); break;

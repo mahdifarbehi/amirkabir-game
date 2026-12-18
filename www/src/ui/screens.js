@@ -4,6 +4,7 @@ import { ic } from './icons.js';
 import { sheet, closeSheet, pushLayer, removeLayer, toast } from './layers.js';
 import { sfx } from '../audio.js';
 import { prosperityHtml } from './panel.js';
+import { almanacSheet } from './almanac.js';
 
 let menu, ctx;
 
@@ -51,13 +52,14 @@ export function showMenu() {
       <div class="mbtns">
         ${cont ? `<button type="button" class="seal big" data-a="continue">${ic('next')}<span><b>ادامه</b><small>${esc(dateFa(info.date))} · ماه ${n(info.turn)}${info.difficulty ? ' · ' + esc(DIFF_FA(info.difficulty)) : ''}</small></span></button>` : ''}
         <button type="button" class="${cont ? 'ghost' : 'seal big'}" data-a="new">${ic('seal')}<span><b>بازی تازه</b></span></button>
-        <div class="mrow"><button type="button" class="ghost" data-a="settings">${ic('gear')}<span>تنظیمات</span></button>
-        <button type="button" class="ghost" data-a="about">${ic('scroll')}<span>درباره</span></button></div>
+        <div class="mrow"><button type="button" class="ghost" data-a="almanac">${ic('scroll')}<span>دانشنامه</span></button>
+        <button type="button" class="ghost" data-a="settings">${ic('gear')}<span>تنظیمات</span></button>
+        <button type="button" class="ghost" data-a="about">${ic('info')}<span>درباره</span></button></div>
       </div>
       <p class="disc">${esc(DISCLAIMER())}</p>
     </div>`;
 }
-export function hideMenu() { menu.hidden = true; menu.innerHTML = ''; ['sheet:diff', 'sheet:intro', 'sheet:about', 'sheet:msettings'].forEach(removeLayer); }
+export function hideMenu() { menu.hidden = true; menu.innerHTML = ''; ['sheet:diff', 'sheet:intro', 'sheet:about', 'sheet:msettings', 'sheet:almanac'].forEach(removeLayer); }
 
 function onMenuClick(e) {
   const b = e.target.closest('button'); if (!b) return;
@@ -66,6 +68,7 @@ function onMenuClick(e) {
   if (a === 'continue') { app.continueGame(); }
   else if (a === 'new') diffSheet();
   else if (a === 'about') aboutSheet();
+  else if (a === 'almanac') almanacSheet();
   else if (a === 'settings') menuSettings();
 }
 

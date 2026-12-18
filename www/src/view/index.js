@@ -4,16 +4,18 @@ import * as THREE from 'three';
 import { app } from '../app.js';
 import { PAL } from './palette.js';
 import { CITIES, ROADS, cityById } from '../sim/data.js';
-import { Builder, rgb } from './map/builder.js';
+import { Builder, T, rgb, mix } from './map/builder.js';
 import { TOWN, ROAD, wallR, toWorld, insideTown, armySlot, roadBetweenIds } from './map/layout.js';
-import { buildTerrain, scatterTrees, treeGeometry, SUN } from './map/terrain.js';
-import { buildTown } from './map/towns.js';
+import { buildTerrain, scatterTrees, treeGeometry, saltLines, SUN } from './map/terrain.js';
+import { buildTown, siteCentre } from './map/towns.js';
 import { buildRoads, buildStrip } from './map/roads.js';
 import { createArmies } from './map/armies.js';
 import { createLife } from './map/life.js';
 import { createParticles, createHaze, createClouds, ringGeometry } from './map/fx.js';
 import { createLabels } from './map/labels.js';
 import { createPlayback } from './map/playback.js';
+import { createBattle } from './map/battle.js';
+import { createTownLife } from './map/townlife.js';
 
 const QUALITY = {
   low:  { dpr: 1, shadow: 0, fps: 30, trees: 0.4, clouds: false },
@@ -84,6 +86,21 @@ export function initView(canvas) {
   const reachRings = new THREE.InstancedMesh(ringGeometry(0.955), new THREE.MeshBasicMaterial({ color: PAL.govLight, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }), CITIES.length);
   reachRings.count = 0; reachRings.frustumCulled = false; reachRings.renderOrder = 2; scene.add(reachRings);
   const B = new Builder(20000), M4 = new THREE.Matrix4();
+  // far view: a soft ring in the owner's colour round every town, so the map reads as territory
+  const ownerRings = new THREE.InstancedMesh(ringGeometry(0.8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }), CITIES.length);
+  ownerRings.frustumCulled = false; ownerRings.renderOrder = 1; ownerRings.visible = false; scene.add(ownerRings);
+  const _col = new THREE.Color(), OWNER = { gov: PAL.govLight, rebel: PAL.rebelLight, khan: PAL.khanLight };
+  // the salt crust of the kavir
+  const crust = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#c4b08c', transparent: true, opacity: 0.75 }));
+  crust.geometry.setAttribute('position', new THREE.BufferAttribute(saltLines(heightAt), 3)); crust.frustumCulled = false; scene.add(crust);
+  // two low earth banks with stakes, for a force that holds its ground in a battle
+  const stakes = [0, 1].map(() => {
+    const b = new Builder(400), earth = mix(rgb(PAL.adobeDark), rgb(PAL.plain), 0.4), wood = rgb(PAL.timber);
+    b.add(T.box, 0, 0, 0, 3.4, 0.13, 0.3, 0, earth, mix(earth, rgb(PAL.plain), 0.5));
+    for (let i = 0; i < 10; i++) b.add(T.box, -1.5 + i * 0.333, 0.08, 0.12, 0.04, 0.36, 0.04, 0, wood, wood, 0, 0.55);
+    const m = new THREE.Mesh(b.toGeometry(), mat); m.visible = false; m.matrixAutoUpdate = false; m.castShadow = true; scene.add(m); return m;
+  });
+  const townlife = createTownLife(mat, heightAt, fx); scene.add(townlife.group);
   const labels = createLabels(document.getElementById('ui'));
 
   // ---- the visual model: what is drawn. Normally a copy of the state; during a month it lags behind ----
@@ -91,7 +108,9 @@ export function initView(canvas) {
   function readState() {
     const st = app.game && app.game.state;
     vis.menu = !st;
+    const frozen = st && battle.active() ? battle.at() : null;      // the town being fought over changes hands on the map, not behind it
     for (const c of CITIES) {
+      if (c.id === frozen && vis.cities[c.id]) continue;
       const s = st && st.cities && st.cities[c.id];
       vis.cities[c.id] = s ? { owner: s.owner || c.owner, b: Object.assign({ bazaar: 0, farm: 0, granary: 0, barracks: 0 }, s.b), build: s.build ? { b: s.build.b } : null,
         siege: s.siege ? { side: (st.armies && st.armies[s.siege.army] && st.armies[s.siege.army].side) || 'gov', army: s.siege.army } : null }
@@ -124,6 +143,11 @@ export function initView(canvas) {
       M4.compose(_ps.set(t.x, 0.07, t.z), _q.setFromAxisAngle(_up, t.rot), _sc.set(t.R, veilH(t), t.R)); haze.mesh.setMatrixAt(n++, M4);
     }
     haze.mesh.count = n; haze.mesh.instanceMatrix.needsUpdate = true;
+    for (let i = 0; i < CITIES.length; i++) {
+      const t = TOWN[CITIES[i].id], r = t.R * 1.32 + 2.2;
+      M4.makeScale(r, 1, r); M4.setPosition(t.x, 0.12, t.z); ownerRings.setMatrixAt(i, M4); ownerRings.setColorAt(i, _col.set(OWNER[vis.cities[CITIES[i].id].owner] || PAL.rebelLight));
+    }
+    ownerRings.instanceMatrix.needsUpdate = true; if (ownerRings.instanceColor) ownerRings.instanceColor.needsUpdate = true;
   }
   let liftingTown = null;
   let roadSig = '', roadK = 1;
@@ -151,7 +175,7 @@ export function initView(canvas) {
   function syncArmies(skipLayout) {
     if (!skipLayout) layoutArmies();
     armyList.length = 0;
-    for (const id in vis.armies) { const a = vis.armies[id]; armyList.push({ id, side: a.side, inf: a.inf, cav: a.cav, art: a.art, x: a.x, z: a.z, ry: a.ry, flat: !a.moving }); }
+    for (const id in vis.armies) { const a = vis.armies[id]; if (a.hidden) continue; armyList.push({ id, side: a.side, inf: a.inf, cav: a.cav, art: a.art, x: a.x, z: a.z, ry: a.ry, flat: !a.moving }); }
     armies.sync(armyList);
     shadowDirty = true; labelsDirty = true;
   }
@@ -166,17 +190,17 @@ export function initView(canvas) {
   }
   // Bring everything in line with the state. Cheap when nothing changed.
   function syncAll(force) {
-    readState();
+    readState(); battle.inject();
     for (const c of CITIES) { const e = towns[c.id]; if (force || !e || e.sig !== townSig(vis.cities[c.id])) rebuildTown(c.id); }
     syncHaze(); rebuildRoads(force); syncArmies(); life.sync(vis); syncSiegeSmoke(); syncSelection();
     labelsDirty = true;
   }
 
   // ---- camera ---------------------------------------------------------------------------------------
-  const cam = { fx: -246, fz: 38, d: 160, gx: -246, gz: 38, gd: 160, vx: 0, vz: 0, ox: 0, oy: 0, moved: true };
+  const cam = { fx: -246, fz: 38, d: 160, gx: -246, gz: 38, gd: 160, vx: 0, vz: 0, ox: 0, oy: 0, t: 0, gt: 0, moved: true };
   const insets = { top: 0, right: 0, bottom: 0, left: 0 };
   let W = 1, H = 1, dMax = 520;
-  const pitchOf = d => (44 + 15 * sstep(D_MIN, 420, d)) * PI / 180;
+  const pitchOf = d => (44 + 15 * sstep(D_MIN, 420, d) - 8 * cam.t) * PI / 180;      // cam.t: the lower, nearer look of the city view
   const uppOf = d => (2 * d * tan(FOV * PI / 360)) / H;
   function limits() {
     const upp = uppOf(cam.gd), hx = upp * W * 0.5, hz = upp * H * 0.5 / sin(pitchOf(cam.gd));
@@ -198,7 +222,8 @@ export function initView(canvas) {
     const ox = (insets.left - insets.right) / 2, oy = (insets.top - insets.bottom) / 2;
     const px = cam.fx, pz = cam.fz, pd = cam.d, pox = cam.ox, poy = cam.oy;
     cam.fx += (cam.gx - cam.fx) * k; cam.fz += (cam.gz - cam.fz) * k; cam.d += (cam.gd - cam.d) * k; cam.ox += (ox - cam.ox) * k; cam.oy += (oy - cam.oy) * k;
-    if (abs(cam.fx - px) + abs(cam.fz - pz) + abs(cam.d - pd) * 0.2 + abs(cam.ox - pox) * 0.01 + abs(cam.oy - poy) * 0.01 < 1e-4 && !cam.moved) return false;
+    const pt = cam.t; cam.t += (cam.gt - cam.t) * k;
+    if (abs(cam.fx - px) + abs(cam.fz - pz) + abs(cam.d - pd) * 0.2 + abs(cam.ox - pox) * 0.01 + abs(cam.oy - poy) * 0.01 + abs(cam.t - pt) < 1e-4 && !cam.moved) return false;
     cam.moved = false;
     const p = pitchOf(cam.d), upp = uppOf(cam.d);
     const tx = cam.fx - cam.ox * upp, tz = cam.fz - cam.oy * upp / sin(p);
@@ -208,10 +233,12 @@ export function initView(canvas) {
     camera.updateMatrixWorld();
     scene.fog.near = cam.d * 0.95; scene.fog.far = cam.d * 3.4 + 220;
     // roads and banners are drawn a little larger from far away, in a few steps
-    const k2 = cam.d < 70 ? 1 : cam.d < 120 ? 1.5 : cam.d < 200 ? 2.3 : cam.d < 330 ? 3.4 : 4.8;
+    const k2 = cam.d < 70 ? 1 : cam.d < 120 ? 1.5 : cam.d < 200 ? 2.3 : cam.d < 330 ? 3.6 : cam.d < 480 ? 5.2 : 6.6;
     if (k2 !== roadK) { roadK = k2; rebuildRoads(); syncSelection(); }
     armies.setBannerScale(clamp(cam.d / 60, 1, 5.5));
     labels.setFar(cam.d > 330);
+    const ro = 0.5 * sstep(150, 300, cam.d); ownerRings.visible = ro > 0.01 && !vis.menu; ownerRings.material.opacity = ro;
+    crust.material.opacity = 0.4 + 0.5 * sstep(60, 260, cam.d);
     if (Q.shadow) {
       const E = clamp(upp * W * 0.7, 26, 420);
       if (shadowDirty || abs(tx - sh.x) + abs(tz - sh.z) > E * 0.15 || abs(E - sh.e) > sh.e * 0.2) {
@@ -251,6 +278,19 @@ export function initView(canvas) {
     const needW = t.R * 2.38 + 7, needH = (t.R * 2.38 + 5) * sin(pitchOf(D_TOWN)) + 3;
     return clamp(max(needW * H / (fw * tanH), needH * H / (fh * tanH)), D_MIN + 6, 150);
   }
+  function fit(w, h) {                              // camera distance at which a w x h patch of ground fills the free area
+    const fw = max(120, W - insets.left - insets.right), fh = max(100, H - insets.top - insets.bottom), tanH = 2 * tan(FOV * PI / 360);
+    return clamp(max(w * H / (fw * tanH), (h * sin(pitchOf(40)) + 2.5) * H / (fh * tanH)), D_MIN, 150);
+  }
+  const cityDistance = t => max(D_MIN + 2, townDistance(t) * 0.8);
+  // When the ui opens a panel over a town the player is looking at, step back just enough to keep it whole.
+  function refit() {
+    if (battle.active()) return battle.frame();
+    const s = app.sel || {}, t = s.type === 'city' && TOWN[s.id];
+    if (!t || !app.game || hypot(cam.gx - t.x, cam.gz - t.z) > t.R * 1.6) return;
+    const need = app.cityView === s.id ? cityDistance(t) : townDistance(t);
+    if (cam.gd < need && cam.gd > need * 0.45) flyTo(t.x, t.z, need);
+  }
   function focusCity(id, instant) {
     const t = TOWN[id]; if (!t) return;
     flyTo(t.x, t.z, townDistance(t));
@@ -278,7 +318,7 @@ export function initView(canvas) {
     let ids = [], colour = PAL.goldLight;
     selRing.visible = false;
     if (st && s.type === 'city' && TOWN[s.id]) { const t = TOWN[s.id]; selRing.visible = true; selRing.position.set(t.x, 0.14, t.z); selRing.scale.setScalar(t.R * 1.19 + 1.5); selRing.userData.base = t.R * 1.19 + 1.5; }
-    else if (st && s.type === 'army' && vis.armies[s.id]) { const a = vis.armies[s.id]; selRing.visible = true; selRing.position.set(a.x, heightAt(a.x, a.z) + 0.14, a.z - 0.3); selRing.scale.setScalar(1.7); selRing.userData.base = 1.7; if (a.dest && a.path) ids = pathRoads(a.at, a.path); }
+    else if (st && s.type === 'army' && vis.armies[s.id] && !vis.armies[s.id].hidden) { const a = vis.armies[s.id]; selRing.visible = true; selRing.position.set(a.x, heightAt(a.x, a.z) + 0.14, a.z - 0.3); selRing.scale.setScalar(1.7); selRing.userData.base = 1.7; if (a.dest && a.path) ids = pathRoads(a.at, a.path); }
     else if (st && s.type === 'road' && ROAD[s.id]) ids = [s.id];
     // pick mode: rings on the towns the army can reach, path preview to the hovered one
     reach = null; reachRings.count = 0;
@@ -313,7 +353,7 @@ export function initView(canvas) {
       }
       for (const id in vis.armies) {
         const a = vis.armies[id], r = armies.recs.get(id); if (!r) continue;
-        labels.army(id, { side: a.side, men: a.inf + a.cav, guns: a.art, x: r.bx, y: r.by + 2.7 * armies.bannerScale(), z: r.bz, sel: s.type === 'army' && s.id === id, hungry: a.side === 'gov' && !a.supplied, dim: !!reach });
+        labels.army(id, { side: a.side, men: a.men != null ? a.men : a.inf + a.cav, guns: a.art, x: r.bx, y: r.by + 2.7 * armies.bannerScale(), z: r.bz, sel: s.type === 'army' && s.id === id, hungry: a.side === 'gov' && !a.supplied, dim: !!reach });
       }
       // standards over the working buildings of government towns, only when the camera is close
       if (cam.d < 105) for (const c of CITIES) {
@@ -323,6 +363,7 @@ export function initView(canvas) {
       }
       void st;
     }
+    nearTown();
     labels.end();
     labelsDirty = true;
   }
@@ -394,9 +435,13 @@ export function initView(canvas) {
     return best;
   }
   function tap(x, y) {
-    if (!app.game || app.cityView || playback.playing()) return;
+    if (!app.game || playback.playing() || battle.active()) return;
     const rect = canvas.getBoundingClientRect(), sx = x - rect.left, sy = y - rect.top;
     const lab = labels.hitTest(sx, sy);
+    if (lab && lab.type === 'site' && !app.pick) {                // a standard over a working building: tell the ui which one
+      const s = app.sel || {}; if (!(s.type === 'city' && s.id === lab.id)) app.select('city', lab.id);
+      return app.emit('city:district', { city: lab.id, b: lab.b });
+    }
     if (lab && lab.type !== 'army') return app.select('city', lab.id);
     if (lab) { const a = vis.armies[lab.id]; return app.pick ? (a && app.select('city', a.at)) : app.select('army', lab.id); }
     const town = hitTown(sx, sy); if (town) return app.select('city', town);
@@ -428,7 +473,7 @@ export function initView(canvas) {
     const hi = qName === 'high';
     for (const m of treeMesh) m.castShadow = hi;
     armies.setShadows(hi); life.setShadows(hi);
-    armies.setQuality(qName); life.setQuality(qName);
+    armies.setQuality(qName); life.setQuality(qName); townlife.setQuality(qName); townlife.setShadows(hi);
     clouds.visible = Q.clouds;
     layTrees(Q.trees);
     minFrame = 1000 / Q.fps - 2;
@@ -442,25 +487,70 @@ export function initView(canvas) {
     lift(id, on) { liftingTown = on ? id : null; const t = TOWN[id]; haze.lift.visible = on; if (on && t) { haze.lift.position.set(t.x, 0.07, t.z); haze.lift.rotation.y = t.rot; haze.lift.scale.set(t.R, veilH(t), t.R); haze.lift.userData.h = veilH(t); haze.lift.material.opacity = 1; } syncHaze(); },
     liftSet(u) { haze.lift.material.opacity = max(0, 1 - u); haze.lift.position.y = 0.07 + u * 2.6; haze.lift.scale.y = (haze.lift.userData.h || 0.8) * (1 + u * 1.6); },
     popMesh: (() => { const m = new THREE.Mesh(new THREE.BufferGeometry(), mat); m.visible = false; m.castShadow = true; scene.add(m); return m; })(),
-    done() { syncAll(); app.turnPlayed(); },
+    done() { syncAll(); app.turnPlayed(); }, resync() { syncAll(); },
     markLabels() { labelsDirty = true; labelSetDirty = true; }, markShadow() { shadowDirty = true; },
   });
 
+  // ---- the playable battle (DESIGN.md section 8) --------------------------------------------------------
+  const battle = createBattle({
+    vis, TOWN, armies, fx, stakes, flyTo, fit, syncArmies, resync() { syncAll(); },
+    capture(id, by) { const t = TOWN[id]; flyTo(t.x, t.z + t.R * 0.3, max(cam.gd, townDistance(t) * 0.95)); playback.play({ steps: [{ k: 'capture', city: id, by }] }, { silent: true }); },
+    markLabels() { labelsDirty = true; labelSetDirty = true; },
+  });
+  // ---- life in the town the camera is close to: people, camels, builders, and the garrison at drill ----
+  let lifeTown = null;
+  function nearTown() {
+    let best = null, bd = 1e9;
+    if (!vis.menu && cam.d < 100) for (const c of CITIES) {
+      if (vis.cities[c.id].owner !== 'gov') continue;
+      const t = TOWN[c.id], d = hypot(t.x - cam.fx, t.z - cam.fz); if (d < cam.d * 0.9 + t.R && d < bd) { bd = d; best = c.id; }
+    }
+    if (best !== lifeTown && lifeTown) for (const id in vis.armies) { const a = vis.armies[id]; if (a.at === lifeTown && a.garrison && !a.moving && !a.hidden) armies.place(id, a.x, a.z, a.ry); }
+    lifeTown = best;
+    townlife.setTown(best ? TOWN[best] : null, best ? vis.cities[best] : null);
+  }
+  function drill(time) {                              // the garrison marches up and down its parade ground
+    if (!lifeTown || playback.playing() || battle.active()) return;
+    for (const id in vis.armies) {
+      const a = vis.armies[id]; if (a.at !== lifeTown || !a.garrison || a.moving || a.hidden) continue;
+      const ph = time * 0.32 + a.x, s = sin(ph), t = TOWN[lifeTown];
+      armies.place(id, a.x + cos(t.rot) * s * 0.8, a.z - sin(t.rot) * s * 0.8, t.rot + (cos(ph) > 0 ? PI / 2 : -PI / 2), time + 0.01);
+    }
+  }
+  let cvBack = null;                                  // where the camera was before the city view
+
   // ---- bus -------------------------------------------------------------------------------------------
   const offs = [
-    app.on('game', g => { syncAll(true); if (g) focusCity('tehran', true); else menuT = 0; labels.setVisible(!!g); }),
+    app.on('game', g => { battle.close(); cvBack = null; cam.gt = 0; syncAll(true); if (g) focusCity('tehran', true); else menuT = 0; labels.setVisible(!!g); }),
     app.on('state', () => { if (!playback.playing()) syncAll(); }),
     app.on('select', () => {
       syncSelection();
       const s = app.sel || {};                                    // keep what was chosen in the part of the screen the ui does not cover
+      if (battle.active()) return;
       if (s.type === 'city' && TOWN[s.id] && !onScreen(TOWN[s.id].x, TOWN[s.id].z, 30)) flyTo(TOWN[s.id].x, TOWN[s.id].z);
+      else if (s.type === 'city') refit();
       else if (s.type === 'army' && vis.armies[s.id] && !onScreen(vis.armies[s.id].x, vis.armies[s.id].z, 30)) flyTo(vis.armies[s.id].x, vis.armies[s.id].z);
     }),
     app.on('pick', () => { hoverCity = null; syncSelection(); }),
     app.on('focus', f => { if (!f) return; if (f.type === 'city') focusCity(f.id); else if (f.type === 'army' && vis.armies[f.id]) flyTo(vis.armies[f.id].x, vis.armies[f.id].z); }),
-    app.on('turn:play', report => { if (app.cityView || paused) { syncAll(); setTimeout(() => app.turnPlayed(), 0); } else playback.play(report); }),
+    app.on('turn:play', report => { if (paused) { syncAll(); setTimeout(() => app.turnPlayed(), 0); } else playback.play(report); }),
     app.on('settings', () => { if (app.settings.quality !== qName) applyQuality(); }),
-    app.on('cityview', id => { if (id) { playback.finish(); stop(); labels.setVisible(false); } else { labels.setVisible(!!app.game); syncAll(); start(); } }),
+    // one continuous world: the city view is this map, flown in close and a little lower; closing it flies back
+    app.on('cityview', id => {
+      const t = id && TOWN[id];
+      if (t) { if (!cvBack) cvBack = { x: cam.gx, z: cam.gz, d: cam.gd }; cam.gt = 1; flyTo(t.x, t.z, cityDistance(t)); }
+      else { cam.gt = 0; if (cvBack) { if (!battle.active()) flyTo(cvBack.x, cvBack.z, max(cvBack.d, cam.gd)); cvBack = null; } }
+      cam.moved = true; labelSetDirty = true;
+    }),
+    app.on('city:focus', f => {                                    // the ui points at one working building: lean towards it
+      const id = (f && f.city) || app.cityView || (app.sel && app.sel.type === 'city' && app.sel.id), t = TOWN[id], e = towns[id];
+      if (!f || !t || battle.active()) return;
+      const p = e && e.sites[f.b], c = p ? [p[0], p[2]] : siteCentre(t, f.b); toWorld(t, c[0], c[1], _w);
+      flyTo(t.x + (_w.x - t.x) * 0.55, t.z + (_w.z - t.z) * 0.55, min(cam.gd, cityDistance(t)));
+      pulseRing.visible = true; pulseRing.position.set(_w.x, 0.18, _w.z); pulseRing.userData.r = 2.4; pulseRing.userData.t = 0; pulseRing.material.color.set(PAL.goldLight);
+    }),
+    app.on('battle', b => { if (b) { playback.finish(); battle.open(b); } else { if (playback.playing()) playback.finish(); battle.close(); } }),
+    app.on('battle:round', ev => battle.round(ev)),
   ];
 
   // ---- loop ------------------------------------------------------------------------------------------
@@ -476,12 +566,14 @@ export function initView(canvas) {
     }
     applyCamera(dt);
     playback.update(min(0.5, el / 1000), time);
+    battle.update(min(0.5, el / 1000), time);
+    drill(time); townlife.update(dt, time);
     life.update(dt, time);
     fx.update(dt, H / (2 * tan(FOV * PI / 360)));
     if (selRing.visible) selRing.scale.setScalar(selRing.userData.base * (1 + 0.03 * sin(time * 3)));
     if (pulseRing.visible) { const u = (pulseRing.userData.t += dt * 1.6); pulseRing.scale.setScalar(pulseRing.userData.r * (0.7 + 0.5 * u)); pulseRing.material.opacity = max(0, 0.9 * (1 - u)); if (u >= 1) pulseRing.visible = false; }
     if (Q.clouds) {
-      for (let i = 0; i < 5; i++) { const x = ((i * 190 + time * (3.5 + i * 0.6)) % 900) - 450, z = -120 + i * 55 + 20 * sin(i * 2.1 + time * 0.02), s = 110 + i * 26; M4.makeScale(s, 0.01, s * 0.62); M4.setPosition(x, 9, z); clouds.setMatrixAt(i, M4); }
+      for (let i = 0; i < 5; i++) { const x = ((i * 190 + time * (3.5 + i * 0.6)) % 900) - 450, z = -120 + i * 55 + 20 * sin(i * 2.1 + time * 0.02), s = i < 3 ? 58 + i * 16 : 0; M4.makeScale(s, 0.01, s * 0.62); M4.setPosition(x, 9, z); clouds.setMatrixAt(i, M4); }
       clouds.instanceMatrix.needsUpdate = true;
     }
     if (Q.shadow && qName === 'high' && frameNo % 6 === 0) renderer.shadowMap.needsUpdate = true;
@@ -491,7 +583,7 @@ export function initView(canvas) {
     renderer.render(scene, camera);
     calls = renderer.info.render.calls; tris = renderer.info.render.triangles;
   }
-  function start() { paused = false; cancelAnimationFrame(raf); last = performance.now() - 20; if (!document.hidden && !app.cityView) raf = requestAnimationFrame(frame); }
+  function start() { paused = false; cancelAnimationFrame(raf); last = performance.now() - 20; if (!document.hidden) raf = requestAnimationFrame(frame); }
   function stop() { paused = true; cancelAnimationFrame(raf); raf = 0; }
   function onVis() { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; playback.finish(); } else if (!paused) start(); }
   document.addEventListener('visibilitychange', onVis);
@@ -506,19 +598,24 @@ export function initView(canvas) {
   start();
 
   return {
-    setInsets(i) { if (!i) return; insets.top = +i.top || 0; insets.right = +i.right || 0; insets.bottom = +i.bottom || 0; insets.left = +i.left || 0; cam.moved = true; },
+    setInsets(i) {
+      if (!i) return;
+      const before = insets.right - insets.left + (insets.bottom - insets.top) * 2;
+      insets.top = +i.top || 0; insets.right = +i.right || 0; insets.bottom = +i.bottom || 0; insets.left = +i.left || 0; cam.moved = true;
+      if (abs(before - (insets.right - insets.left + (insets.bottom - insets.top) * 2)) > 20) refit();
+    },
     focusCity(id) { focusCity(id, false); },
     stats() { return { fps: Math.round(fps), drawCalls: calls, tris }; },
     destroy() {
       stop(); offs.forEach(f => f && f());
       document.removeEventListener('visibilitychange', onVis); window.removeEventListener('resize', resize);
       canvas.removeEventListener('pointerdown', onDown); canvas.removeEventListener('pointermove', onMove); canvas.removeEventListener('pointerup', onUp); canvas.removeEventListener('pointercancel', onUp); canvas.removeEventListener('wheel', onWheel);
-      labels.destroy(); armies.dispose(); life.dispose(); fx.dispose();
+      labels.destroy(); armies.dispose(); life.dispose(); townlife.dispose(); fx.dispose();
       scene.traverse(o => { if (o.geometry) o.geometry.dispose(); });
       mat.dispose(); matRoad.dispose(); renderer.dispose();
     },
     // for tests and tuning (not part of the contract)
-    _debug: { cam, vis, flyTo, playback, renderer, scene, camera, zoom(d) { cam.gd = d; limits(); cam.d = cam.gd; cam.fx = cam.gx; cam.fz = cam.gz; cam.moved = true; } },
+    _debug: { cam, vis, flyTo, playback, battle, renderer, scene, camera, zoom(d) { cam.gd = d; limits(); cam.d = cam.gd; cam.fx = cam.gx; cam.fz = cam.gz; cam.moved = true; } },
   };
 }
 void cityById;

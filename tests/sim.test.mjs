@@ -269,6 +269,9 @@ test('siege: blockade lowers stores and support; terms at <= 40; stores 0 means 
   for (let k = 0; k < 4 && !s.cities.sabzevar.siege; k++) g.endTurn();
   const st = s.cities.sabzevar;
   assert.ok(st.siege, 'siege begins on arrival');
+  assert.equal(g.pendingBattle() && g.pendingBattle().kind, 'sortie', 'the first besieged town sallies out once');
+  while (g.pendingBattle()) g.do({ t: 'battle', order: 'auto' });
+  assert.ok(st.siege, 'the sally is beaten back');
   const sup0 = st.support, sto0 = st.stores;
   const drop = g.cityInfo('sabzevar').siege.drop;
   g.endTurn();
@@ -302,16 +305,20 @@ test('siege: assault wins with guns and numbers, fails and retreats when weak', 
   const f = g.forecast(m.id, 'sabzevar');
   assert.equal(f.kind, 'siege'); assert.equal(f.odds, 'crushing');
   assert.ok(g.do({ t: 'siege', army: m.id, mode: 'assault' }).ok);
-  const rep = g.endTurn();
+  g.endTurn();
+  assert.equal(g.pendingBattle().kind, 'assault');
+  const res = g.do({ t: 'battle', order: 'auto' });
   assert.equal(s.cities.sabzevar.owner, 'gov');
-  assert.ok(rep.steps.some(x => x.k === 'battle' && x.kind === 'assault' && x.winner === 'gov'));
-  assert.ok(rep.steps.some(x => x.k === 'capture' && x.how === 'assault'));
+  assert.equal(res.result.winner, 'gov'); assert.equal(res.result.captured, 'sabzevar');
+  assert.ok(s.stats.captured.some(x => x.city === 'sabzevar' && x.how === 'assault'));
   // weak: retreat, recoverable
   const g2 = createGame({ seed: 42 });
   const m2 = main(g2);
   g2.state.cities.shahrud.b.granary = 1;
   put(g2, m2.id, 'mashhad', 800); g2.state.cities.mashhad.siege = { army: m2.id, months: 1, mode: 'assault' };
-  const rep2 = g2.endTurn();
+  g2.endTurn();
+  const res2 = g2.do({ t: 'battle', order: 'auto' });
+  const rep2 = { reports: res2.notes };
   assert.equal(g2.state.cities.mashhad.owner, 'rebel');
   assert.equal(g2.state.cities.mashhad.siege, null);
   const a2 = g2.state.armies[m2.id];
@@ -475,6 +482,7 @@ test('following only objective().suggest[0] never starves or leaves pay unpaid, 
         rep.reports.forEach(r => checkItem(r, `follow ${diff} ${seed}`));
       }
       const s = g.state;
+      assert.ok((s.stats.battles || 0) >= (diff === 'easy' ? 1 : 2), `${diff} seed ${seed}: only ${s.stats.battles || 0} battles`);
       assert.ok(!s.stats.hungry, `${diff} seed ${seed}: hunger in ${s.stats.hungry} months`);
       assert.ok(!s.stats.missedPay, `${diff} seed ${seed}: pay missed in ${s.stats.missedPay} months`);
       assert.equal(s.over && s.over.result, 'victory', `${diff} seed ${seed}: ${s.over && s.over.result}`);
@@ -486,7 +494,7 @@ test('following only objective().suggest[0] never starves or leaves pay unpaid, 
 test('a pressing gap becomes the objective, with its remedy first', () => {
   const g = createGame({ seed: 91 });
   const m = main(g);
-  m.inf = 6000;                                         // far more mouths than the stores can feed through winter
+  m.inf = 3500;                                         // more mouths than the stores can carry through winter
   const o = g.objective();
   assert.equal(o.id, 'urgent'); assert.equal(o.urgent, 'grain');
   assert.ok(o.title.startsWith('نخست'));
@@ -565,9 +573,128 @@ test('after victory: prosperity in the score, and continuePeace gives free play 
   assert.ok(g.can({ t: 'recruit', city: 'tehran', u: 'inf' }).ok);
 });
 
+// ---------- playable battles (DESIGN.md section 8) ----------
+function fieldBattle(seed, opts = {}) {
+  const g = createGame({ seed, difficulty: opts.diff || 'normal' });
+  const s = g.state, m = main(g);
+  s.cities.shahrud.b.granary = 1;
+  put(g, m.id, 'shahrud', opts.inf ?? 4000, opts.cav ?? 600, opts.art ?? 4);
+  const fa = s.armies[s.ai.fieldId];
+  if (opts.field) { Object.assign(fa, { at: 'damghan', dest: null, path: [], prog: 0 }); g.do({ t: 'move', army: m.id, to: 'damghan' }); }
+  else Object.assign(fa, { at: 'damghan', dest: 'shahrud', path: ['shahrud'], prog: 0 });
+  return { g, m, fa };
+}
+const playOut = (g, pick) => { let n = 0; while (g.pendingBattle() && n++ < 10) { const r = g.do({ t: 'battle', order: pick(g.pendingBattle()) }); assert.ok(r.ok, r.reason); } };
+
+test('battles: a fight with our army waits for the player; endTurn is refused until it is fought', () => {
+  const { g, m, fa } = fieldBattle(101);
+  const rep = g.endTurn();
+  const b = g.pendingBattle();
+  assert.ok(b, 'battle pending'); assert.equal(rep.battle.id, b.id);
+  assert.equal(b.kind, 'defence'); assert.equal(b.at, 'shahrud'); assert.equal(b.round, 1); assert.equal(b.maxRounds, 3);
+  for (const k of ['title', 'intro']) checkText(b[k], 'battle ' + k);
+  for (const k of ['army', 'name', 'inf', 'cav', 'art', 'men', 'morale']) assert.ok(k in b.ours, k);
+  for (const k of ['name', 'side', 'inf', 'cav', 'art', 'men', 'morale', 'estimate']) assert.ok(k in b.theirs, k);
+  checkText(b.scout.text, 'scout'); assert.ok(['push', 'flank', 'guns', 'hold'].includes(b.scout.expect));
+  assert.deepEqual(b.orders.map(o => o.id), ['push', 'flank', 'guns', 'hold', 'withdraw', 'auto']);
+  b.orders.forEach(o => { checkText(o.label, 'order'); checkText(o.desc, 'desc'); checkPolite(o.desc, 'desc'); assert.ok(['good', 'even', 'poor'].includes(o.outlook)); if (!o.ok) checkText(o.reason, 'order reason'); });
+  assert.ok(b.orders.find(o => o.id === b.recommend).ok);
+  assert.ok(rep.reports.some(r => r.title === b.title), 'the sardar announces it');
+  rep.reports.forEach(r => checkItem(r, 'battle report'));
+  const t0 = g.state.turn, refused = g.endTurn();
+  assert.equal(refused.ok, false); checkText(refused.reason, 'refusal'); assert.equal(g.state.turn, t0);
+  assert.equal(g.can({ t: 'move', army: m.id, to: 'tehran' }).ok, false);
+  assert.equal(g.can({ t: 'battle', order: 'withdraw' }).ok, false, 'no withdrawal on round 1 of a defence');
+  assert.equal(g.can({ t: 'battle', order: 'charge' }).ok, false);
+  const r1 = g.do({ t: 'battle', order: 'hold' });
+  assert.ok(r1.ok && r1.round && r1.round.round === 1 && r1.round.ours === 'hold');
+  checkText(r1.round.text, 'round text');
+  if (!r1.done) {
+    const r2 = g.do({ t: 'battle', order: 'auto' });
+    assert.ok(r2.done && r2.result); checkText(r2.result.text, 'result');
+    assert.ok(['gov', 'rebel', 'khan', 'draw'].includes(r2.result.winner));
+    r2.notes.forEach(n => checkItem(n, 'battle note'));
+  }
+  assert.equal(g.pendingBattle(), null);
+  assert.equal(g.can({ t: 'battle', order: 'push' }).ok, false);
+  assert.ok(g.endTurn().ok !== false);
+  void fa;
+});
+
+test('battles: order guards (no horse on walls, no guns without guns) and auto finishes every kind', () => {
+  // assault without guns: flank and guns refused
+  const g = createGame({ seed: 102 });
+  const m = main(g);
+  g.state.cities.shahrud.b.granary = 1;
+  put(g, m.id, 'sabzevar', 6000, 500, 0); g.state.cities.sabzevar.siege = { army: m.id, months: 1, mode: 'blockade' };
+  assert.ok(g.do({ t: 'siege', army: m.id, mode: 'assault' }).ok);
+  g.endTurn();
+  const b = g.pendingBattle();
+  assert.equal(b.kind, 'assault');
+  assert.equal(g.can({ t: 'battle', order: 'flank' }).ok, false);
+  assert.equal(g.can({ t: 'battle', order: 'guns' }).ok, false);
+  assert.ok(b.walls > 1);
+  const r = g.do({ t: 'battle', order: 'auto' });
+  assert.ok(r.done); assert.equal(g.pendingBattle(), null);
+  if (r.result.winner === 'gov') assert.equal(g.state.cities.sabzevar.owner, 'gov');
+  else assert.equal(g.state.cities.sabzevar.owner, 'rebel');
+  // the reckoning at Mashhad on «آرام»: a sortie, fought with auto
+  const e = createGame({ seed: 103, difficulty: 'easy' });
+  const me = main(e);
+  e.state.cities.nishapur.owner = 'gov'; e.state.cities.nishapur.b.granary = 1;
+  for (const a of Object.values(e.state.armies)) if (a.at === 'nishapur' && a.side !== 'gov') delete e.state.armies[a.id];
+  put(e, me.id, 'nishapur', 6000, 500, 6);
+  e.do({ t: 'move', army: me.id, to: 'mashhad' });
+  for (let k = 0; k < 3 && !e.pendingBattle(); k++) e.endTurn();
+  const rb = e.pendingBattle();
+  assert.ok(rb && rb.kind === 'sortie' && rb.at === 'mashhad', 'reckoning at Mashhad');
+  assert.ok(e.do({ t: 'battle', order: 'auto' }).done);
+});
+
+test('battles: deterministic, and reading the scout beats plain auto', () => {
+  // an assault with guns and scouts on a garrison that mostly holds and sometimes pushes
+  const run = (seed, pick) => {
+    const g = createGame({ seed });
+    const m = main(g);
+    g.state.cities.shahrud.b.granary = 1;
+    put(g, m.id, 'sabzevar', 4000, 600, 6); g.state.cities.sabzevar.siege = { army: m.id, months: 1, mode: 'assault' };
+    g.endTurn(); assert.equal(g.pendingBattle().kind, 'assault'); playOut(g, pick); return g;
+  };
+  // a reader: takes the order whose outlook (computed from the scout's sighting) is best; the sardar's pick on a tie
+  const RANK = { good: 2, even: 1, poor: 0 };
+  const counter = b => { const rec = b.orders.find(o => o.id === b.recommend); const best = b.orders.filter(o => o.ok && !['withdraw', 'auto'].includes(o.id)).sort((x, y) => RANK[y.outlook] - RANK[x.outlook])[0]; return RANK[best.outlook] > RANK[rec.outlook] ? best.id : b.recommend; };
+  assert.equal(run(5, () => 'auto').serialize(), run(5, () => 'auto').serialize());
+  assert.equal(run(6, counter).serialize(), run(6, counter).serialize());
+  let lossAuto = 0, lossCounter = 0, winsAuto = 0, winsCounter = 0;
+  for (let seed = 200; seed < 240; seed++) {
+    const a = run(seed, () => 'auto'), c = run(seed, counter);
+    const men0 = 4600;
+    const left = g => Object.values(g.state.armies).filter(x => x.side === 'gov').reduce((t, x) => t + x.inf + x.cav, 0);
+    lossAuto += men0 - left(a); lossCounter += men0 - left(c);
+    winsAuto += a.state.stats.battlesWon || 0; winsCounter += c.state.stats.battlesWon || 0;
+  }
+  assert.ok(lossCounter < lossAuto * 0.95, `counter ${lossCounter} vs auto ${lossAuto}`);
+  assert.ok(winsCounter >= winsAuto, `wins counter ${winsCounter} vs auto ${winsAuto}`);
+  console.log(`     40 assaults: losses auto ${lossAuto}, counter ${lossCounter}; wins auto ${winsAuto}, counter ${winsCounter}`);
+});
+
 // ---------- fuzz ----------
+function fuzzBattles(g, r) {
+  const ORDERS = ['push', 'flank', 'guns', 'hold', 'withdraw', 'auto'];
+  for (let n = 0; g.pendingBattle() && n < 20; n++) {
+    const b = g.pendingBattle();
+    b.orders.forEach(o => { checkText(o.desc, 'order desc'); if (!o.ok) checkText(o.reason, 'order reason'); });
+    const order = n > 12 ? 'auto' : ORDERS[Math.floor(r() * ORDERS.length)];
+    const c = g.can({ t: 'battle', order }), d = g.do({ t: 'battle', order });
+    assert.equal(c.ok, d.ok);
+    if (!d.ok) checkText(d.reason, 'battle reason');
+    else { if (d.round) checkText(d.round.text, 'round'); if (d.done) { checkText(d.result.text, 'result'); (d.notes || []).forEach(x => checkItem(x, 'battle note')); } }
+  }
+  assert.equal(g.pendingBattle(), null, 'battle never finished');
+}
 function fuzzTurn(g, r) {
   const s = g.state;
+  fuzzBattles(g, r);
   const cities = CITIES.map(c => c.id), arms = Object.keys(s.armies);
   const pick = xs => xs[Math.floor(r() * xs.length)];
   const n = Math.floor(r() * 6);
@@ -593,6 +720,7 @@ function fuzzTurn(g, r) {
   }
   const dec = g.pendingDecision();
   if (dec && r() < 0.8) g.do({ t: 'decide', id: dec.id, option: pick(dec.options).id });
+  fuzzBattles(g, r);
 }
 
 test('fuzz: 200 random campaigns never crash, never break invariants, never print bad text', () => {

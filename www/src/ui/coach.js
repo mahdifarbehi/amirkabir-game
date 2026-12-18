@@ -114,7 +114,7 @@ export function update() {
   if (target) { target.classList.remove('coach-target'); target = null; }
   const step = current();
   const sheetUp = [...document.querySelectorAll('.ui-sheetwrap')].some(w => !w.classList.contains('out'));
-  const lettersUp = !!document.querySelector('.ui-letters:not([hidden])');
+  const lettersUp = !!document.querySelector('.ui-letters:not([hidden]), .ui-battle:not([hidden])');
   if (!step || sheetUp || lettersUp || document.querySelector('.ui-menu:not([hidden])')) { bubble.hidden = true; bubble.dataset.step = ''; return; }
   const a = findAnchor(step);
   const i = STEPS.indexOf(step);

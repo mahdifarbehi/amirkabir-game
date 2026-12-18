@@ -68,7 +68,7 @@ fi
 # ---- 4. assets: current www/ (placeholder only inside the box if index.html is missing) ----
 step "assets"
 rm -rf "$B/assets"; mkdir -p "$B/assets/www"
-rsync -a --exclude=.git --exclude=node_modules "$SRC/www/" "$B/assets/www/"
+rsync -a --exclude=.git --exclude=node_modules "${WWW_DIR:-$SRC/www}/" "$B/assets/www/"
 if [ ! -f "$B/assets/www/index.html" ]; then
   echo "WARNING: www/index.html missing, using a placeholder page"
   cat > "$B/assets/www/index.html" <<'HTML'

@@ -47,7 +47,7 @@ export function createState(opts = {}) {
   const d = DIFF[difficulty];
   const s = {
     v: STATE_VERSION, seed: seedOf(opts.seed ?? 1234), difficulty, turn: 1, date: { y: START.y, m: START.m },
-    gold: d.gold, grain: 700, trust: 70, over: null, maxTurns: d.maxTurns,
+    gold: d.gold, grain: 700, trust: 70, over: null, battle: null, battleQueue: [], maxTurns: d.maxTurns,
     cities: {}, roads: {}, armies: {}, khans: {}, reforms: {}, flags: { trustAcc: 0 }, log: [],
     // additive (see DESIGN.md "Sim API additions")
     rng: 0, nextId: 1, decision: null, ai: { plan: null, lastPlan: 0, fieldId: null }, seen: {},

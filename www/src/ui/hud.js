@@ -4,6 +4,7 @@ import { ic } from './icons.js';
 import { popover, closePop, toast } from './layers.js';
 import { sfx } from '../audio.js';
 import { suggestHtml, runAction } from './panel.js';
+import { battlePending, openBattle } from './battle.js';
 
 let top, obj, bottom, ctx;
 const NAV = [
@@ -36,7 +37,7 @@ export function initHud(game, c) {
     if (t) { sfx('tap'); ctx.panel.toggleTab(t.dataset.tab); return; }
     const nx = e.target.closest('.next');
     if (nx) {
-      if (nx.getAttribute('aria-disabled') === 'true') { toast(nx.dataset.why || '', 'warn'); return; }
+      if (nx.getAttribute('aria-disabled') === 'true') { toast(nx.dataset.why || '', 'warn'); if (!app.busy && battlePending()) openBattle(); return; }
       ctx.endTurn();
     }
   });
@@ -182,7 +183,9 @@ function renderNav() {
   const badge = bottom.querySelector('.badge');
   badge.hidden = !idle.length || app.busy; badge.textContent = faDigits(idle.length);
   const nx = bottom.querySelector('.next');
-  const why = app.busy ? 'ماه در حال گذر است.' : s.over ? 'این بازی به پایان رسیده است.' : '';
+  const bt = !app.busy && !s.over && battlePending();
+  const why = app.busy ? 'ماه در حال گذر است.' : s.over ? 'این بازی به پایان رسیده است.'
+    : bt ? `نخست نبرد ${bt.at ? cityFa(bt.at) : 'پیش رو'} را به پایان ببر؛ «نقشهٔ نبرد» باز شد.` : '';
   if (why) { nx.setAttribute('aria-disabled', 'true'); nx.dataset.why = why; } else { nx.removeAttribute('aria-disabled'); delete nx.dataset.why; }
   const adv = arr(sim('advice'));
   const dots = {

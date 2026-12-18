@@ -8,6 +8,7 @@ import { cname, faNum, goldFa, bfa, ufa, khanFa, monthsFa, ODDS_FA, menFa } from
 import { newArmy } from './state.js';
 import { capture, khanSubmit, chronicle, addTrust } from './world.js';
 import { decide, decisionCan } from './events.js';
+import { battleCan, battleAct, engaged } from './battle.js';
 
 const no = reason => ({ ok: false, reason });
 const short = (s, cost) => no(`خزانه ${faNum(cost - s.gold)} تومان کم دارد (${goldFa(cost)} لازم است).`);
@@ -42,7 +43,15 @@ export function khanNeed(s, k) {
 }
 
 function checkers(s, a) {
+  if (a && a.army && ['move', 'split', 'merge', 'siege'].includes(a.t) && s.armies[a.army] && engaged(s, a.army))
+    return no(`${s.armies[a.army].name} درگیر نبرد ${cname(s.battle && s.battle.ours.includes(a.army) ? s.battle.at : s.armies[a.army].at)} است؛ نخست نبرد را به پایان برسانید.`);
+  if (a && a.t === 'merge' && s.armies[a.into] && engaged(s, a.into)) return no(`${s.armies[a.into].name} درگیر نبرد است؛ نخست نبرد را به پایان برسانید.`);
   switch (a && a.t) {
+    case 'battle': {
+      const chk = battleCan(s, a.order);
+      if (!chk.ok) return chk;
+      return { ok: true, info: chk.info, run: (ctx) => battleAct(s, ctx, a.order) };
+    }
     case 'build': {
       const st = s.cities[a.city];
       if (!st) return no('چنین شهری نیست.');

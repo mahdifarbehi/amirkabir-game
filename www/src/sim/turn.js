@@ -10,11 +10,14 @@ import { activatePlans, planAI } from './ai.js';
 import { autoDecide, checkTriggers, decisionTick } from './events.js';
 import { victory, dismissed, timeout } from './endings.js';
 import { buildReports } from './advisor.js';
+import { openBattle, battleAt, engaged, pendingBattle, clearBattles } from './battle.js';
+import { fieldArmy } from './ai.js';
 import { newArmy } from './state.js';
 import { cname, faNum, menFa, bfa, ufa, forceFa, monthsFa, joinFa } from './text.js';
 import { termsGift } from './actions.js';
 
 const byId = (a, b) => (+a.id.slice(1)) - (+b.id.slice(1));
+const KHORASAN_SET = new Set(['jajarm', 'bojnurd', 'quchan', 'sabzevar', 'nishapur', 'torshiz', 'torbat']);
 const REGIMENTS = ['فوج گروس', 'فوج بیات', 'فوج آذربایجان'];
 
 function works(s, ctx) {
@@ -70,36 +73,36 @@ function arrive(s, ctx, a) {
         note(ctx, { who: 'sardar', tone: 'info', title: `محاصره ${cname(at)}`, prio: 65, cityId: at, armyId: a.id,
           text: `${a.name} ${cname(at)} را محاصره کرد.`,
           detail: `درون شهر ${forceFa(sumArmies(def))} است و انبارش ${monthsFa(st.stores)} آذوقه دارد. هواداری شورش ${faNum(st.support)} است؛ از ${faNum(TERMS_AT)} و کمتر، شهر امان‌نامه را می‌پذیرد.` });
-      }
+        // the reckoning at Mashhad: on every difficulty Salar's men come out once to break the siege before it starts
+        if (at === 'mashhad' && !s.flags.reckoning && def.length) {
+          s.flags.reckoning = s.turn;
+          openBattle(s, { at, kind: 'sortie', ours: armiesAt(s, at, 'gov'), theirs: def });
+        } else if (DIFF[s.difficulty].ai !== 'none' && !s.flags.firstSally && def.length && KHORASAN_SET.has(at)) {
+          // on «متعادل» and «دشوار» the first town we besiege sallies out once to test us
+          s.flags.firstSally = s.turn;
+          openBattle(s, { at, kind: 'sortie', ours: armiesAt(s, at, 'gov'), theirs: def });
+        }
+      } else if (battleAt(s, at)) openBattle(s, { at, kind: battleAt(s, at).kind, ours: [a], theirs: [] });
       return;
     }
     const foes = enemyArmiesAt(s, at).filter(x => x.side === 'rebel');
-    if (foes.length) {
-      const res = battle(s, ctx, { at, att: armiesAt(s, at, 'gov'), def: foes, kind: 'field' });
-      battleNote(s, ctx, res, { at, govAttacked: true, kind: 'field', govName: a.name });
-      if (res.winner === 'gov') foes.forEach(f => retreat(s, ctx, f)); else armiesAt(s, at, 'gov').forEach(g => retreat(s, ctx, g));
-    }
+    if (foes.length) openBattle(s, { at, kind: 'field', ours: armiesAt(s, at, 'gov'), theirs: foes });
     return;
   }
   if (a.side !== 'rebel') return;
   const govHere = armiesAt(s, at, 'gov');
-  if (st.owner === 'gov') {
-    const res = battle(s, ctx, { at, att: [a], def: govHere, kind: 'assault', walls: wallMult(s, at, a.art), militia: militiaOf(s, at), defSide: 'gov' });
-    if (govHere.length) battleNote(s, ctx, res, { at, govAttacked: false, kind: 'field', govName: govHere[0].name });
-    else if (res.winner === 'gov') note(ctx, { who: 'sardar', tone: 'good', title: `${cname(at)} پایداری کرد`, prio: 80, cityId: at,
-      text: `مردم ${cname(at)} پشت دیوارها سواران سالار را پس زدند.`,
-      detail: 'بار دیگر شاید چنین بختی نباشد؛ بهتر است پادگانی آنجا بگذارید.' });
-    if (res.winner === 'rebel') { govHere.forEach(g => retreat(s, ctx, g)); loseCity(s, ctx, at, a); }
-    else retreat(s, ctx, a);
-    a.dest = null; a.path = [];
+  if (govHere.length) {                       // a fight with our army: the player fights it
+    openBattle(s, { at, kind: st.owner === 'gov' ? 'defence' : 'field', ours: govHere, theirs: [a] });
     return;
   }
-  if (govHere.length) {
-    const res = battle(s, ctx, { at, att: [a], def: govHere, kind: 'field' });
-    battleNote(s, ctx, res, { at, govAttacked: false, kind: 'field', govName: govHere[0].name });
-    if (res.winner === 'rebel') { govHere.forEach(g => retreat(s, ctx, g)); checkSieges(s); }
+  if (st.owner === 'gov') {
+    const res = battle(s, ctx, { at, att: [a], def: govHere, kind: 'assault', walls: wallMult(s, at, a.art), militia: militiaOf(s, at), defSide: 'gov' });
+    if (res.winner === 'gov') note(ctx, { who: 'sardar', tone: 'good', title: `${cname(at)} پایداری کرد`, prio: 80, cityId: at,
+      text: `مردم ${cname(at)} پشت دیوارها سواران سالار را پس زدند.`,
+      detail: 'بار دیگر شاید چنین بختی نباشد؛ بهتر است پادگانی آنجا بگذارید.' });
+    if (res.winner === 'rebel') loseCity(s, ctx, at, a);
     else retreat(s, ctx, a);
-    if (s.armies[a.id]) { a.dest = null; a.path = []; }
+    a.dest = null; a.path = [];
   }
 }
 const sumArmies = list => list.reduce((t, a) => ({ inf: t.inf + a.inf, cav: t.cav + a.cav, art: t.art + a.art }), { inf: 0, cav: 0, art: 0 });
@@ -112,7 +115,7 @@ function movement(s, ctx) {
   for (let round = 0; round < 6; round++) {
     let any = false;
     for (const a of movers) {
-      if (!s.armies[a.id] || !a.dest || !a.path.length) continue;
+      if (!s.armies[a.id] || !a.dest || !a.path.length || engaged(s, a.id)) continue;
       const r = roadBetween(a.at, a.path[0]);
       if (!r) { a.dest = null; a.path = []; continue; }
       const cost = roadCost(s, r);
@@ -140,23 +143,23 @@ function sieges(s, ctx) {
     if (!st.siege) continue;
     const bes = armiesAt(s, c.id, 'gov'), def = enemyArmiesAt(s, c.id);
     if (!bes.length) { st.siege = null; continue; }
-    const defSide = sideOfCity(s, c.id) === 'rebel' && st.owner === 'khan' ? 'khan' : 'rebel';
+    if (battleAt(s, c.id)) continue;                   // a battle is pending here: it decides this month
     if (st.siege.mode === 'assault') {
-      const guns = bes.reduce((t, a) => t + a.art, 0);
-      const res = battle(s, ctx, { at: c.id, att: bes, def, kind: 'assault', walls: wallMult(s, c.id, guns), assault: true, defSide });
-      battleNote(s, ctx, res, { at: c.id, govAttacked: true, kind: 'assault', govName: bes[0].name });
-      if (res.winner === 'gov') capture(s, ctx, c.id, 'assault');
-      else { bes.forEach(g => retreat(s, ctx, g)); st.siege = null; }
+      if (def.length) { openBattle(s, { at: c.id, kind: 'assault', ours: bes, theirs: def }); continue; }
+      capture(s, ctx, c.id, 'assault');                // nobody on the walls
       continue;
     }
     st.siege.months++;
-    if (d.sortie && def.length) {
-      const dp = sumPower(s, def), bp = sumPower(s, bes);
-      if (dp > bp * d.sortie) {
-        const res = battle(s, ctx, { at: c.id, att: def, def: bes, kind: 'sortie' });
-        battleNote(s, ctx, res, { at: c.id, govAttacked: false, kind: 'sortie', govName: bes[0].name });
-        if (res.winner !== 'gov') { bes.forEach(g => retreat(s, ctx, g)); st.siege = null; continue; }
+    if (def.length) {
+      // Salar's horse inside a besieged town ride out once (normal) or whenever it pays (hard); a strong garrison sorties
+      const fa = fieldArmy(s), key = 'faSortie_' + c.id;
+      const horse = fa && fa.at === c.id && d.ai !== 'none' && !s.flags[key] && !(d.ai === 'once' && s.ai.used);
+      if (horse) {
+        s.flags[key] = s.turn; if (d.ai === 'once') s.ai.used = true;
+        openBattle(s, { at: c.id, kind: 'sortie', ours: bes, theirs: [fa] });
+        continue;
       }
+      if (d.sortie && sumPower(s, def) > sumPower(s, bes) * d.sortie) { openBattle(s, { at: c.id, kind: 'sortie', ours: bes, theirs: def }); continue; }
     }
     const drop = supportDrop(s, c.id).total;     // as forecast at the start of the month
     st.stores = Math.max(0, st.stores - 1);
@@ -312,8 +315,12 @@ export function continuePeace(s) {
 }
 
 export function endTurn(s) {
-  const report = { turn: s.turn, date: { ...s.date }, steps: [], reports: [], delta: { gold: 0, grain: 0, trust: 0 }, decision: null, over: null };
+  const report = { turn: s.turn, date: { ...s.date }, steps: [], reports: [], delta: { gold: 0, grain: 0, trust: 0 }, decision: null, over: null, battle: null };
   if (s.over) { report.over = s.over; return report; }
+  if (s.battle) {
+    report.battle = pendingBattle(s);
+    return { ...report, ok: false, refused: true, reason: `نخست نبرد ${cname(s.battle.at)} را به پایان برسانید، قربان.` };
+  }
   const ctx = { steps: report.steps, notes: [], minor: [] };
   const peace = !!s.flags.peace;
   const g0 = s.gold, gr0 = s.grain, t0 = s.trust;
@@ -343,7 +350,15 @@ export function endTurn(s) {
   minorLine(ctx);
   if (!s.over) report.decision = checkTriggers(s);
   else if (s.decision) report.decision = null;
+  if (s.over) clearBattles(s);
+  if (s.battle) {
+    const b = pendingBattle(s), more = (s.battleQueue || []).length;
+    ctx.notes.push({ who: 'sardar', tone: 'warn', title: b.title, prio: 99, cityId: b.at,
+      text: `${b.intro.replace(/\.$/, '')}؛ فرمان شما لازم است.`.length <= 90 ? `${b.intro.replace(/\.$/, '')}؛ فرمان شما لازم است.` : b.intro,
+      detail: `${b.scout.text}${more ? ` پس از آن ${faNum(more)} نبرد دیگر هم در پیش است.` : ''}` });
+  }
   report.reports = buildReports(s, ctx);
+  report.battle = pendingBattle(s);
   report.delta = { gold: s.gold - g0, grain: s.grain - gr0, trust: s.trust - t0 };
   report.over = s.over;
   if (s.trust < s.stats.lowestTrust) s.stats.lowestTrust = s.trust;

@@ -90,6 +90,27 @@ export function createArmies(material, heightAt) {
     put(M.ban.instanceMatrix.array, r.oB, bx, r.by, bz, 0, bannerScale * (0.55 + 0.45 * grow));
     M.inf.instanceMatrix.needsUpdate = M.cav.instanceMatrix.needsUpdate = M.art.instanceMatrix.needsUpdate = M.ban.instanceMatrix.needsUpdate = true;
   }
+  // Battle stage: each arm at its own spot. o: { ix,iz,iry,iy,line, cx,cz,cry, gx,gz,gry, bx,bz, alive 0..1, spread, scale, t }
+  function placeParts(id, o) {
+    const r = recs.get(id); if (!r) return;
+    const M = mesh[r.side], al = o.alive == null ? 1 : o.alive, sc = o.scale == null ? 1 : o.scale, sp = o.spread || 1, t = o.t || 0;
+    let c = Math.cos(o.iry), s = Math.sin(o.iry), a = M.inf.instanceMatrix.array, live = Math.ceil(r.nI * al - 0.001);
+    const cols = o.line ? Math.min(Math.max(1, r.nI), o.line) : Math.min(10, Math.max(1, Math.ceil(Math.sqrt(r.nI * 1.7))));
+    for (let i = 0; i < r.nI; i++) {
+      const lx = ((i % cols) - (cols - 1) / 2) * 0.2 * sp, lz = -((i / cols) | 0) * 0.24 * sp;
+      put(a, r.oI + i, o.ix + lx * c + lz * s, (o.iy != null ? o.iy : 0.06) + (t ? Math.abs(Math.sin(t * 9 + i * 1.7)) * 0.03 : 0), o.iz - lx * s + lz * c, o.iry, i < live ? sc : 0);
+    }
+    c = Math.cos(o.cry); s = Math.sin(o.cry); a = M.cav.instanceMatrix.array; live = Math.ceil(r.nC * al - 0.001);
+    for (let i = 0; i < r.nC; i++) {
+      const lx = ((i % 5) - (Math.min(5, r.nC) - 1) / 2) * 0.4 * sp, lz = -((i / 5) | 0) * 0.62 * sp;
+      put(a, r.oC + i, o.cx + lx * c + lz * s, 0.06 + (t ? Math.abs(Math.sin(t * 7 + i * 2.1)) * 0.045 : 0), o.cz - lx * s + lz * c, o.cry, i < live ? sc : 0);
+    }
+    c = Math.cos(o.gry); s = Math.sin(o.gry); a = M.art.instanceMatrix.array; live = Math.ceil(r.nG * al - 0.001);
+    for (let i = 0; i < r.nG; i++) { const lx = (i - (r.nG - 1) / 2) * 0.5; put(a, r.oG + i, o.gx + lx * c, 0.06, o.gz - lx * s, o.gry, i < live ? sc : 0); }
+    r.x = o.ix; r.z = o.iz; r.bx = o.bx; r.bz = o.bz; r.by = 0.06;
+    put(M.ban.instanceMatrix.array, r.oB, o.bx, 0.06, o.bz, 0, sc > 0.05 ? bannerScale : 0);
+    M.inf.instanceMatrix.needsUpdate = M.cav.instanceMatrix.needsUpdate = M.art.instanceMatrix.needsUpdate = M.ban.instanceMatrix.needsUpdate = true;
+  }
   // list: [{ id, side, inf, cav, art, x, z, ry, flat }]
   function sync(list) {
     recs.clear();
@@ -107,7 +128,7 @@ export function createArmies(material, heightAt) {
     for (const a of list) place(a.id, a.x, a.z, a.ry || 0);
   }
   return {
-    group, sync, place, recs,
+    group, sync, place, placeParts, recs,
     setFlat(id, flat) { const r = recs.get(id); if (r) r.flat = flat; },
     setBannerScale(s) { if (Math.abs(s - bannerScale) < 0.01) return; bannerScale = s; for (const r of recs.values()) { put(mesh[r.side].ban.instanceMatrix.array, r.oB, r.bx, r.by, r.bz, 0, s); mesh[r.side].ban.instanceMatrix.needsUpdate = true; } },
     bannerScale: () => bannerScale,

@@ -7,6 +7,7 @@ import { initPanel, setReformsData, forecastSheet } from './panel.js';
 import { initTurn, onTurnPlay, onTurnDone, getHistory, resetTurn, showDecision, refreshDecisionChip } from './turn.js';
 import { initScreens, showMenu, hideMenu, showEnd } from './screens.js';
 import { initCoach, coachGame, coachEvent, schedule as coachSchedule } from './coach.js';
+import { initBattle, battleEl, battlePending, openBattle, resetBattle, refreshBattleChip } from './battle.js';
 import { initAudio, sfx } from '../audio.js';
 
 let root, game, panel, pickbar, cityBack, screen = 'menu', raf = 0;
@@ -27,6 +28,7 @@ export function initUI(r) {
   initHud(game, ctx);
   panel = ctx.panel = initPanel(game, ctx);
   initTurn(game, ctx);
+  initBattle(game, ctx);
   initScreens(root, ctx);
   initCoach(root, ctx);
   onLayersChange(() => coachSchedule());
@@ -47,19 +49,17 @@ export function initUI(r) {
   // ---------------- bus ----------------
   app.on('screen', s => {
     screen = s;
-    if (s === 'menu') { game.hidden = true; panel.close(); resetTurn(); showMenu(); }
+    if (s === 'menu') { game.hidden = true; panel.close(); resetTurn(); resetBattle(); showMenu(); }
     else { hideMenu(); game.hidden = false; refresh(); }
     layout(); coachSchedule();
   });
   app.on('game', g => {
-    closePop(); panel.close(); resetTurn(); lock(false);
+    closePop(); panel.close(); resetTurn(); resetBattle(); lock(false);
     if (!g) return;
     coachGame();
-    setTimeout(() => {
-      if (!app.game) return;
-      if (sim('pendingDecision')) showDecision();
-      else if (st() && st().over) showEnd();
-    }, 300);
+    // a loaded game may stop on a battle, a decision or the end
+    const rest = () => { if (!app.game) return; if (sim('pendingDecision')) showDecision(); else if (st() && st().over) showEnd(); };
+    setTimeout(() => { if (!app.game) return; if (battlePending()) openBattle(rest); else rest(); }, 300);
   });
   app.on('state', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(refresh); });
   app.on('select', sel => {
@@ -100,6 +100,7 @@ function refresh() {
   try { renderHud(); } catch (e) { console.error('[ui] hud', e); }
   try { panel.render(); } catch (e) { console.error('[ui] panel', e); }
   refreshDecisionChip();
+  refreshBattleChip();
   cityBack.hidden = !app.cityView || panel.isOpen();
   coachSchedule();
 }
@@ -154,7 +155,7 @@ function layout() {
     const { top, bottom } = hudEls();
     ins.top = Math.round(top.getBoundingClientRect().bottom);
     ins.bottom = Math.round(H - bottom.getBoundingClientRect().top);
-    const P = panel.el();
+    const P = !battleEl().hidden ? battleEl() : panel.el();
     if (!P.hidden) {
       const r = P.getBoundingClientRect();
       if (portrait) ins.bottom = Math.max(ins.bottom, Math.round(H - r.top));
@@ -167,6 +168,5 @@ function layout() {
   if (key === lastIns) return;
   lastIns = key;
   try { app.view && app.view.setInsets && app.view.setInsets(ins); } catch (e) { /* view not ready */ }
-  try { app.city && app.city.setInsets && app.city.setInsets(ins); } catch (e) { /* city not ready */ }
   coachSchedule();
 }

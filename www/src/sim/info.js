@@ -146,6 +146,12 @@ export function forecast(s, armyId, cityId) {
     const st = s.cities[target];
     notes.push(`یورش: ${ODDS_FA[odds]}. محاصره: انبار شهر ${monthsFa(st.stores)} دارد و هواداری شورش ${faNum(st.support)} است؛ از ${faNum(TERMS_AT)} و کمتر امان‌نامه می‌پذیرد.`);
     const d = DIFF[s.difficulty];
+    // the battles this march will bring, and which arm will matter
+    const fa = fieldArmy(s), khorasan = ['jajarm', 'bojnurd', 'quchan', 'sabzevar', 'nishapur', 'torshiz', 'torbat'];
+    if (cityById[target].walls) notes.push(guns < 2 ? `دیوار ${cname(target)} بلند است؛ بی توپ، یورش دشوار است.` : `در یورش، ${faNum(guns)} توپ دیوار ${cname(target)} را می‌کوبند.`);
+    if (target === 'mashhad' && !s.flags.reckoning && def.length) notes.push('پادگان مشهد در آغاز محاصره بیرون می‌زند: نبردی سرنوشت‌ساز در پیش است.');
+    else if (d.ai !== 'none' && !s.flags.firstSally && def.length && khorasan.includes(target)) notes.push(`پادگان ${cname(target)} یک بار بیرون می‌زند تا سپاه ما را بیازماید: نبردی در پیش است.`);
+    if (fa && fa.at === target && d.ai !== 'none') notes.push('سواران سالار درون شهرند و بیرون خواهند زد؛ در برابر سواره، سنگر گرفتن کارساز است.');
     if (d.sortie && def.length && sumPower(s, def) > sumPower(s, [a, ...already], { supplied: sup.ok }) * d.sortie) notes.push('پادگان شهر از این سپاه قوی‌تر است و بیرون می‌زند؛ سپاه بزرگ‌تری لازم است.');
     if (st.owner === 'khan') notes.push(`${khanFa(st.khan)} با سالار است؛ می‌شود به جای جنگ پیشکش داد، اگر سپاهی به قدر کافی نزدیکش باشد.`);
     return { kind: 'siege', odds, oddsFa: ODDS_FA[odds], ours: Math.round(ours), theirs: Math.round(theirs), walls: +walls.toFixed(2), ...base, notes };
@@ -154,7 +160,9 @@ export function forecast(s, armyId, cityId) {
   if (foes.length && a.side === 'gov') {
     const ours = power(s, a, { supplied: sup.ok }), theirs = sumPower(s, foes);
     const odds = oddsOf(ours / Math.max(1, theirs));
-    notes.unshift(`نبرد در میدان با ${forceFa(foes.reduce((t, x) => ({ inf: t.inf + x.inf, cav: t.cav + x.cav, art: t.art + x.art }), { inf: 0, cav: 0, art: 0 }))}.`);
+    const fs = foes.reduce((t, x) => ({ inf: t.inf + x.inf, cav: t.cav + x.cav, art: t.art + x.art }), { inf: 0, cav: 0, art: 0 });
+    notes.unshift(`نبرد در میدان با ${forceFa(fs)}.`);
+    notes.push(fs.cav > fs.inf ? 'سواره دشمن بسیار است؛ در برابر دور زدن، سنگر گرفتن کارساز است.' : a.cav >= 300 ? 'سواره ما می‌تواند پیاده دشمن را دور بزند.' : 'پیاده ما بار نبرد را می‌کشد.');
     return { kind: 'battle', odds, oddsFa: ODDS_FA[odds], ours: Math.round(ours), theirs: Math.round(theirs), walls: 1, ...base, notes };
   }
   if (a.at === cityId) return { ...none, ...base, supplied: sup.ok, notes: ['سپاه همین‌جاست.'] };

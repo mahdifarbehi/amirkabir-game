@@ -85,7 +85,7 @@ function garden(B, x, z, w, d, rnd, dense = 1) {
 }
 
 // ---- the working buildings (each: own silhouette, own accent colour) -----------------------------------
-function bazaarBays(t, lvl) { return [[0, 0, 0, 0], [0, 2, 4, 4], [0, 3, 5, 7], [0, 4, 7, 10]][t.tier][lvl] || 0; }
+export function bazaarBays(t, lvl) { return [[0, 0, 0, 0], [0, 2, 4, 4], [0, 3, 5, 7], [0, 4, 7, 10]][t.tier][lvl] || 0; }
 function bazaar(B, t, lvl, building, out) {
   const R = t.R, z0 = 0.17 * R, bay = 0.84, n = bazaarBays(t, lvl);
   out.bazaar = [1.25, 2.5, z0 + max(1, n) * bay * 0.5];

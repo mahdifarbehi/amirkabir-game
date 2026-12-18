@@ -50,7 +50,7 @@ const shoreZ = x => -78 + 30 * sstep(110, 300, -x) + 5 * sin(x / 27);
 const shoreX = z => -94 + 7 * sin(z / 19);
 function seaSdf(x, z) { return max(x - shoreX(z), z - shoreZ(x)); }          // < 0 in the Caspian
 function saltAt(x, z) {
-  const n = (fbm(x / 38, z / 38) - 0.5) * 0.6;
+  const n = (fbm(x / 38, z / 38) - 0.5) * 0.3;
   const e1 = ((x + 25) / 205) ** 2 + ((z - 114) / 76) ** 2 + n, e2 = ((x - 58) / 100) ** 2 + ((z - 64) / 58) ** 2 + n;
   return min(e1, e2);                        // < ~0.9 salt, < ~1.5 sand
 }
@@ -135,7 +135,7 @@ export function buildTerrain() {
   };
 
   const pos = new Float32Array(W * H * 3), colr = new Float32Array(W * H * 3);
-  const c = [0, 0, 0];
+  const c = [0, 0, 0], rim = [0, 0, 0];
   const put = (t, w) => { c[0] += (t[0] - c[0]) * w; c[1] += (t[1] - c[1]) * w; c[2] += (t[2] - c[2]) * w; };
   const sunXZ = hypot(SUN.x, SUN.z), sdx = SUN.x / sunXZ, sdz = SUN.z / sunXZ, rise = SUN.y / sunXZ;
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
@@ -148,8 +148,11 @@ export function buildTerrain() {
     const salt = saltAt(x, z);
     if (salt < 1.6) {
       put(col.sand, (1 - sstep(1.05, 1.6, salt)) * 0.85);
-      const core = 1 - sstep(0.72, 1.02, salt);
-      put(col.salt, core); put(col.saltShade, core * sstep(0.3, 0.8, fbm(x / 26 + 31, z / 26 + 9)) * 0.6);
+      rim[0] = col.sand[0] * 0.74; rim[1] = col.sand[1] * 0.7; rim[2] = col.sand[2] * 0.66;
+      put(rim, (1 - sstep(0.97, 1.06, salt)) * 0.7);                                 // damp clay shore round the pan: a clear outline
+      const core = 1 - sstep(0.9, 0.955, salt);
+      put(col.salt, core); put(col.saltShade, core * sstep(0.5, 0.8, fbm(x / 26 + 31, z / 26 + 9)) * 0.22);
+      if (core > 0) { c[0] *= 1 + 0.07 * core; c[1] *= 1 + 0.07 * core; c[2] *= 1 + 0.05 * core; }
     }
     // green: the Caspian side of the Alborz, the Gorgan plain, and oases round the towns
     const az = alborzZ(x);
@@ -270,5 +273,18 @@ export function treeGeometry(kind) {
   g.setAttribute('color', new THREE.BufferAttribute(colr, 3));
   g.computeVertexNormals();
   return g;
+}
+// Faint polygon crust on the salt pan: the edges of a jittered honeycomb, kept where both ends lie on salt.
+export function saltLines(heightAt) {
+  const S = 8.5, out = [], hx = S * 1.5, hz = S * 0.866;
+  const jit = (x, z) => { const a = hash2(Math.round(x * 3.1), Math.round(z * 3.1)), b = hash2(Math.round(z * 2.7) + 91, Math.round(x * 2.7) + 17); return [x + (a - 0.5) * S * 0.7, z + (b - 0.5) * S * 0.7]; };
+  const ok = (x, z) => x > -300 && x < 300 && z < 150 && saltAt(x, z) < 0.89;
+  const seg = (a, b) => { const p = jit(a[0], a[1]), q = jit(b[0], b[1]); if (!ok(p[0], p[1]) || !ok(q[0], q[1])) return; out.push(p[0], heightAt(p[0], p[1]) + 0.09, p[1], q[0], heightAt(q[0], q[1]) + 0.09, q[1]); };
+  for (let j = -2; j < 40; j++) for (let i = -24; i < 26; i++) {
+    const cx = i * hx * 2 + (j & 1 ? hx : 0), cz = -10 + j * hz;            // every hexagon corner pair once
+    const A = [cx - S, cz], Bp = [cx - S / 2, cz + hz], Cp = [cx + S / 2, cz + hz], Dp = [cx - S / 2, cz - hz];
+    seg(A, Bp); seg(Bp, Cp); seg(A, Dp);
+  }
+  return new Float32Array(out);
 }
 export { roadById };

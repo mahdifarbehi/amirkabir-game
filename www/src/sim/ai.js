@@ -7,6 +7,7 @@ import {
 } from './rules.js';
 import { cname, faNum, menFa, ODDS_FA, forceFa } from './text.js';
 import { newArmy } from './state.js';
+import { engaged } from './battle.js';
 
 export function fieldArmy(s) { const a = s.armies[s.ai.fieldId]; return a && a.side === 'rebel' ? a : null; }
 
@@ -26,6 +27,7 @@ function viable(s, fa, kind, target, strict) {
   if (kind === 'relief') {
     const st = s.cities[target];
     if (!st.siege || st.owner === 'gov') return false;
+    if (DIFF[s.difficulty].ai === 'once') return true;   // on «متعادل» Salar rides out once to break a siege: a battle, announced
     return fp > sumPower(s, armiesAt(s, target, 'gov')) * (strict ? 1.1 : 1.0);
   }
   return false;
@@ -41,7 +43,7 @@ function candidates(s, fa) {
     if (t > 3) continue;
     if (viable(s, fa, 'retake', id, true)) out.push({ kind: 'retake', target: id, score: 50 - t * 5 });
   }
-  if (mode === 'active') {
+  if (mode === 'active' || mode === 'once') {
     for (const c of CITIES) {
       const st = s.cities[c.id];
       if (!st.siege || st.owner === 'gov' || c.id === fa.at) continue;
@@ -97,7 +99,7 @@ export function planAI(s, ctx) {
   }
   if (d.ai === 'none' || s.ai.plan || s.turn < 3 || s.flags.peace) return;
   if (d.ai === 'once' && s.ai.used) return;
-  if (!fa || fa.dest || s.cities[fa.at].siege) return;
+  if (!fa || fa.dest || s.cities[fa.at].siege || engaged(s, fa.id)) return;
   const best = candidates(s, fa)[0];
   if (!best) {
     // the active Salar goes home when idle and away from his towns

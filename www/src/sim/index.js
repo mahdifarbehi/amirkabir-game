@@ -6,6 +6,7 @@ import { endTurn as runTurn, checkVictory, continuePeace } from './turn.js';
 import { economy, cityInfo, armyInfo, forecast, pathInfo, roadInfo, reformsInfo, khansInfo } from './info.js';
 import { objective, advice, issues } from './advisor.js';
 import { pendingDecision } from './events.js';
+import { pendingBattle, clearBattles } from './battle.js';
 import { chronicle } from './world.js';
 import { supplyAt, govArmies, prosperityOf } from './rules.js';
 
@@ -24,6 +25,7 @@ class Game {
     if (r.ok) {
       for (const a of govArmies(s)) a.supplied = supplyAt(s, a.at).ok;
       checkVictory(s, ctx);
+      if (s.over) clearBattles(s);
       for (const n of ctx.notes) chronicle(s, n.who, n.text);
       if (ctx.notes.length) r.notes = ctx.notes.map(n => { const o = { who: n.who, tone: n.tone, title: n.title, text: n.text }; if (n.detail) o.detail = n.detail; return o; });
     }
@@ -41,6 +43,7 @@ class Game {
   objective() { return objective(this.state); }
   advice() { return advice(this.state); }
   pendingDecision() { return pendingDecision(this.state); }
+  pendingBattle() { return pendingBattle(this.state); }
   prosperity() { return prosperityOf(this.state); }
   continuePeace() { return continuePeace(this.state); }
   serialize() { return JSON.stringify(this.state); }

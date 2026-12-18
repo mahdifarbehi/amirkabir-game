@@ -97,7 +97,7 @@ export function createLabels(beforeEl) {
     },
     // o: { city, b, level, building, x, y, z }
     site(key, o) {
-      const it = item('s:' + key, 'site', o.city, 'site');
+      const it = item('s:' + key, 'site', o.city, 'site'); it.b = o.b;
       it.wx = o.x; it.wy = o.y; it.wz = o.z; it.prio = 5; it.dy = 4;
       const S = SITE[o.b]; if (!S) return;
       const sig = o.b + o.level + (o.building ? 'w' : '');
@@ -140,7 +140,7 @@ export function createLabels(beforeEl) {
     // Tap test with a 40 px minimum target. Returns the item or null. Towns first, then armies, then sites.
     hitTest(x, y) {
       let best = null, bd = 1e9;
-      for (const type of ['city', 'army', 'site']) {
+      for (const type of ['site', 'city', 'army']) {
         for (const it of items) {
           if (!it.shown || it.type !== type) continue;
           const cx = (it.x0 + it.x1) / 2, cy = (it.y0 + it.y1) / 2, hw = Math.max(20, (it.x1 - it.x0) / 2 + 3), hh = Math.max(20, (it.y1 - it.y0) / 2 + 3);

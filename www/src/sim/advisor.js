@@ -463,6 +463,27 @@ export function objective(s) {
   return out;
 }
 
+// Is the army big enough to sit before this town without its garrison coming out on top?
+function strongEnough(s, a, town) {
+  const d = DIFF[s.difficulty], def = enemyArmiesAt(s, town);
+  if (!def.length || !d.sortie) return true;
+  const ours = sumPower(s, armiesAt(s, a.at, 'gov'), { supplied: true });
+  return sumPower(s, def) <= ours * d.sortie * 0.9;
+}
+// more men for the main army: columns join it, the barracks fill
+function reinforce(s, main, sug) {
+  for (const a of govArmies(s)) if (a.id !== main.id && a.at === main.at && !a.dest) sug(`یکی کردن ${a.name} با ${main.name}`, { t: 'merge', army: a.id, into: main.id });
+  for (const a of govArmies(s)) if (a.id !== main.id && !a.dest && a.at !== main.at && men(a) >= 400 && !KHORASAN.includes(a.at)) sug(`${a.name} به ${main.name} بپیوندد`, { t: 'move', army: a.id, to: main.at });
+  for (const c of CITIES) if (s.cities[c.id].owner === 'gov' && s.cities[c.id].b.barracks > 0 && recruitOk(s, c.id)) sug(`۵۰۰ پیاده در ${c.fa} (${goldFa(unitCost(s, 'inf'))})`, { t: 'recruit', city: c.id, u: 'inf' });
+}
+// the move to a town, or what it takes first
+function marchOn(s, out, main, town, label, sug) {
+  if (strongEnough(s, main, town)) { sug(label, { t: 'move', army: main.id, to: town }); return; }
+  const def = enemyArmiesAt(s, town).reduce((t, a) => ({ inf: t.inf + a.inf, cav: t.cav + a.cav }), { inf: 0, cav: 0 });
+  out.blockers.push(`درون ${cname(town)} ${menFa(def.inf + def.cav)} است و پیش از محاصره، سپاه بزرگ‌تری لازم است؛ وگرنه بیرون می‌زنند.`);
+  reinforce(s, main, sug);
+}
+
 function chainObjective(s) {
   if (s.flags.peace) {
     const p = prosperityOf(s);
@@ -554,8 +575,8 @@ function chainObjective(s) {
       const bes = armiesAt(s, 'sabzevar', 'gov')[0];
       if (bes && s1.support <= TERMS_AT) sug(`امان‌نامه سبزوار (${goldFa(termsGift(s, 'sabzevar'))})`, { t: 'siege', army: bes.id, mode: 'terms' });
       if (main && !main.dest && !s1.siege && !s.cities[main.at].siege) {
-        sug(`${main.name} رو به سبزوار (راه بزرگ)`, { t: 'move', army: main.id, to: 'sabzevar' });
-        sug(`${main.name} رو به جاجرم (راه شمالی)`, { t: 'move', army: main.id, to: 'jajarm' });
+        marchOn(s, out, main, 'sabzevar', `${main.name} رو به سبزوار (راه بزرگ)`, sug);
+        marchOn(s, out, main, 'jajarm', `${main.name} رو به جاجرم (راه شمالی)`, sug);
       }
       break;
     }
@@ -571,7 +592,7 @@ function chainObjective(s) {
       }
       for (const n of links) {
         if (s.cities[n].owner === 'khan') sug(`پیشکش برای ${khanFa(s.cities[n].khan)} (${goldFa(khanGift(s, s.cities[n].khan))})`, { t: 'khan', khan: s.cities[n].khan });
-        else if (main && !main.dest && !s.cities[n].siege && !s.cities[main.at].siege) sug(`${main.name} رو به ${cname(n)}`, { t: 'move', army: main.id, to: n });
+        else if (main && !main.dest && !s.cities[n].siege && !s.cities[main.at].siege) marchOn(s, out, main, n, `${main.name} رو به ${cname(n)}`, sug);
       }
       break;
     }
@@ -583,7 +604,7 @@ function chainObjective(s) {
       else out.blockers.push(m.support <= TERMS_AT ? `امان‌نامه ممکن است: ${goldFa(termsGift(s, 'mashhad'))}.` : `هواداری ${faNum(m.support)}؛ امان‌نامه از ${faNum(TERMS_AT)} و کمتر. انبار شهر ${monthsFa(m.stores)} دارد.`);
       const bes = armiesAt(s, 'mashhad', 'gov')[0];
       if (bes && m.support <= TERMS_AT) sug(`امان‌نامه مشهد (${goldFa(termsGift(s, 'mashhad'))})`, { t: 'siege', army: bes.id, mode: 'terms' });
-      if (main && !m.siege && !main.dest && !s.cities[main.at].siege) sug(`${main.name} رو به مشهد`, { t: 'move', army: main.id, to: 'mashhad' });
+      if (main && !m.siege && !main.dest && !s.cities[main.at].siege) marchOn(s, out, main, 'mashhad', `${main.name} رو به مشهد`, sug);
       break;
     }
   }
@@ -624,8 +645,8 @@ export function buildReports(s, ctx) {
     if (prev < 0) { if (s.turn + prev > 24) delete s.seen[id]; continue; }
     s.seen[id] = -s.turn;
     if (s.over) continue;
-    if (id === 'gold' && prev >= 1) notes.push({ who: 'mostowfi', tone: 'good', title: 'خزانه سرپاست', text: 'درآمد ماهانه دوباره به خرج می‌رسد.', detail: `درآمد خالص: ${signedFa(econ(s).goldNet)} تومان در ماه.`, prio: 55 });
-    if (id === 'grain' && prev >= 1) notes.push({ who: 'anbardar', tone: 'good', title: 'غله بس است', text: 'تا شش ماه آینده غله کم نمی‌آید.', prio: 45 });
+    if (id === 'gold' && prev >= 1 && !notes.some(n => n.title === 'مواجب عقب افتاد')) notes.push({ who: 'mostowfi', tone: 'good', title: 'خزانه سرپاست', text: 'درآمد ماهانه دوباره به خرج می‌رسد.', detail: `درآمد خالص: ${signedFa(econ(s).goldNet)} تومان در ماه.`, prio: 55 });
+    if (id === 'grain' && prev >= 1 && !notes.some(n => n.title === 'انبارها خالی شد')) notes.push({ who: 'anbardar', tone: 'good', title: 'غله بس است', text: 'تا شش ماه آینده غله کم نمی‌آید.', prio: 45 });
     if (id.startsWith('unsup_') && s.armies[id.slice(6)]) notes.push({ who: 'sardar', tone: 'good', title: 'آذوقه رسید', text: `${s.armies[id.slice(6)].name} دوباره آذوقه می‌گیرد.`, prio: 50, armyId: id.slice(6) });
   }
   if (s.over) {

@@ -8,7 +8,7 @@ import { CITIES, ROADS, KHANS, UNITS, BUILDINGS, FARM_SEASON, seasonOf, cityById
 export const DIFF = {
   easy:   { fa: 'آرام',   gold: 1000, enemy: 0.8,  drift: 0,   driftFrom: 99, gift: 0.8,  giftRise: 0,    riders: 0.5,  support: -5, court: 320, maxTurns: 48, ai: 'none',   sortie: null, regen: 0 },
   normal: { fa: 'متعادل', gold: 750,  enemy: 1.0,  drift: 1.0, driftFrom: 8,  gift: 1.0,  giftRise: 0.01, riders: 0.5,  support: 0,  court: 360, maxTurns: 36, ai: 'once',   sortie: 1.6,  regen: 0.5 },
-  hard:   { fa: 'دشوار',  gold: 550,  enemy: 1.2,  drift: 1.2, driftFrom: 6,  gift: 1.2,  giftRise: 0.04, riders: 0.25, support: 5,  court: 360, maxTurns: 36, ai: 'active', sortie: 1.15, regen: 1 },
+  hard:   { fa: 'دشوار',  gold: 550,  enemy: 1.2,  drift: 1.2, driftFrom: 6,  gift: 1.2,  giftRise: 0.025, riders: 0.25, support: 5,  court: 360, maxTurns: 36, ai: 'active', sortie: 1.15, regen: 1 },
 };
 export const TAX = { 1: 50, 2: 90, 3: 200 };          // tomans a month from each held town, by tier
 export const BAZAAR_RATE = 60;                         // per bazaar level x trade x tier factor

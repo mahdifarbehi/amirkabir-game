@@ -34,7 +34,7 @@ export function cityModel(id) {
 }
 
 // which building row is opened for details ('city:b'); kept across re-renders
-export const rowState = { open: '' };
+export const rowState = { open: '', about: '' };
 const shortText = t => String(t || '').split(/ \(|؛/)[0].trim();
 
 function buildingCards(id, m) {
