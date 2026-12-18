@@ -7,7 +7,7 @@ import { showEnd } from './screens.js';
 import { letterHtml, minorHtml } from './place.js';
 import { runAction } from './panel.js';
 import { coachWants } from './coach.js';
-import { battlePending, openBattle } from './battle.js';
+import { battlePending, openBattle, battleOpen, minimizeBattle } from './battle.js';
 import { sfx } from '../audio.js';
 
 let ctx, banner, stack, decChip;
@@ -29,10 +29,18 @@ export function initTurn(game, c) {
 export const getHistory = () => history;
 export function resetTurn() { history.length = 0; hideLetters(true); decChip.hidden = true; closeSheet('decision', true); }
 
-let playAt = 0, playedFor = null;
+let playAt = 0, playedFor = null, flow = 0;
+// The sim refuses to end the month while a battle waits (or for another reason): no month, no banner.
+const refused = r => !!(r && (r.refused || r.ok === false));
 export function onTurnPlay(report) {
   if (report && playedFor === report) return;     // already started by an early 'turn:done'
   playedFor = report;
+  if (refused(report)) {
+    if (report.reason) toast(report.reason, 'warn', 4200);
+    if (battlePending() && stack.hidden) openBattle(afterLetters);
+    return;
+  }
+  flow++;                                          // a newer month: older month-end steps still waiting are dropped
   playAt = performance.now();
   closeSheet('decision', true);
   hideLetters(true);
@@ -51,11 +59,19 @@ export function onTurnPlay(report) {
 export function onTurnDone(report) {
   // the map may finish inside the 'turn:play' dispatch, before our own play handler has run
   if (!report || playedFor !== report) onTurnPlay(report);
+  if (refused(report)) return;
   // the month's name stays up at least ~1.4 s, even when the map plays a short month
   const wait = Math.max(0, 1400 - (performance.now() - playAt));
-  if (wait > 30) setTimeout(() => finishDone(report), wait); else finishDone(report);
+  const me = flow;
+  if (wait > 30) setTimeout(() => finishDone(report, me), wait); else finishDone(report, me);
 }
-function finishDone(report) {
+function finishDone(report, me) {
+  if (me !== flow) {                               // months ended faster than they could be shown: keep the record only
+    const reps = arr(report && report.reports);
+    if (reps.length) history.unshift({ date: report.date, reports: reps });
+    if (history.length > 12) history.length = 12;
+    return;
+  }
   lock(false);
   banner.classList.add('out');
   setTimeout(() => { banner.hidden = true; banner.classList.remove('in', 'out'); }, 400);
@@ -78,20 +94,21 @@ function finishDone(report) {
 // ---------------------------------------------------------------- letters
 // Full letters for what matters; 'minor' lines are listed small under them. A month with only minor
 // news shows no stack at all, just a quiet toast.
-let current = [], opened = new Set(), acted = new Set(), hint = '';
+let current = [], opened = new Set(), acted = new Set(), failed = new Map(), hint = '';
 function drawLetters() {
   const main = current.map((r, i) => [r, i]).filter(([r]) => !r.minor);
   const minor = current.filter(r => r.minor);
   const lb = stack.querySelector('.lbody'); if (!lb) return;
   const top = lb.scrollTop;
-  lb.innerHTML = hint + main.map(([r, i]) => letterHtml(r, i, { open: opened.has(i), done: acted.has(i) })).join('') +
+  lb.innerHTML = hint + main.map(([r, i]) => letterHtml(r, i, { open: opened.has(i), done: acted.has(i), fail: failed.get(i) })).join('') +
     (minor.length ? `<div class="minors"><h4>دیگر خبرها</h4>${minor.map(minorHtml).join('')}</div>` : '');
   lb.scrollTop = top;
 }
 function showLetters(reps) {
-  current = reps; opened = new Set(); acted = new Set();
+  current = reps; opened = new Set(); acted = new Set(); failed = new Map();
   const s = st();
-  hint = coachWants('read') ? `<p class="lhint">${ic('eye')}<span>عریضه‌ای را بزنی، جایش را روی نقشه می‌بینی. دکمهٔ مُهر کارش را همین‌جا انجام می‌دهد.</span></p>` : '';
+  if (battleOpen()) minimizeBattle();              // never two sheets at once: letters first, then the battle
+  hint = coachWants('read') ? `<p class="lhint">${ic('eye')}<span>عریضه را بزن تا جایش را ببینی.</span></p>` : '';
   stack.innerHTML = `<div class="lhead"><span>${ic('scroll')}<b>عریضه‌های ${esc(dateFa(s && s.date))}</b></span>
     <button type="button" class="seal small" data-a="read" data-coach="read">${ic('check')}<span>خواندم</span></button></div>
     <div class="lbody"></div>`;
@@ -116,7 +133,10 @@ function onStackClick(e) {
   if (a === 'do') {
     const L = b.closest('.letter'); const i = L ? +L.dataset.i : -1;
     let x = null; try { x = JSON.parse(b.dataset.act); } catch (err) { x = null; }
-    runAction(x, ok => { if (ok && i >= 0) acted.add(i); if (!stack.hidden) drawLetters(); });
+    runAction(x, (ok, why) => {
+      if (i >= 0) { if (ok) { acted.add(i); failed.delete(i); sfx('confirm'); } else if (why) failed.set(i, why); }
+      if (!stack.hidden) drawLetters();
+    });
     return;
   }
   if (a === 'goto') {
@@ -143,7 +163,7 @@ export function showDecision() {
   const adv = ADVISOR[dec.who] || { fa: '', icon: 'scroll' };
   const html = `<div class="illum"></div><div class="head"><span class="medal">${ic(adv.icon)}</span><div><small>${esc(adv.fa)}</small><h2>${esc(dec.title || 'تصمیم')}</h2></div>
     ${dec.final ? '' : '<button type="button" class="ghost later" data-a="later">بعداً</button>'}</div>
-    <div class="body"><p class="dtext">${esc(dec.text || '')}</p>
+    <div class="body"><p class="dtext">${esc(dec.text || '')}${dec.detail ? ` <button type="button" class="more-btn" data-a="dmore">بیشتر بخوان</button>` : ''}</p>
     ${dec.source ? `<p class="src">${ic('scroll')}${esc(dec.source)}</p>` : dec.history === 'abstraction' ? '<p class="src">این رویداد ساده‌سازی بازی است، نه تاریخ ثبت‌شده.</p>' : ''}
     <div class="opts">${arr(dec.options).map(o => `<div class="opt ${o.ok === false ? 'off' : ''}">
       <b>${esc(o.label || '')}</b>
@@ -156,6 +176,7 @@ export function showDecision() {
     onBack: () => { if (!dec.final) later(); else showDecision(); },
     onClick: (e, el, api) => {
       const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.a === 'dmore') { sfx('page'); const p = el('span', 'detail', esc(dec.detail || '')); b.replaceWith(p); return; }
       if (b.dataset.opt) {
         const r = app.act({ t: 'decide', id: dec.id, option: b.dataset.opt });
         if (r && r.ok) {

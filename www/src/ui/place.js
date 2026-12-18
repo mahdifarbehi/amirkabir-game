@@ -127,16 +127,20 @@ function recruitBlock(id, m) {
 
 // ---------------------------------------------------------------- advisors' letters (month end and court)
 // r: { who, tone, title, text, detail?, minor?, action?, actionLabel?, cityId?, armyId? }
+// A letter: one line of title (with the advisor's glyph and name), one sentence, «بیشتر بخوان» in place,
+// and the one-tap remedy. After the remedy: an «انجام شد» stamp; if it failed, the reason under it.
 export function letterHtml(r, i, opt = {}) {
   const adv = ADVISOR[r.who] || { fa: r.who || 'دربار', icon: 'scroll' };
   const where = r.cityId ? `data-city="${esc(r.cityId)}"` : r.armyId ? `data-army="${esc(r.armyId)}"` : '';
-  const act = r.action && r.action.t
-    ? (opt.done ? `<p class="ok">${ic('check')}<span>فرمانش داده شد.</span></p>` : remedyBtn(r.action, r.actionLabel))
-    : '';
-  const det = r.detail ? (opt.open ? `<p class="detail">${esc(r.detail)}</p>` : `<button type="button" class="more-btn" data-a="more" data-i="${i}">بیشتر بخوان</button>`) : '';
+  let act = '';
+  if (r.action && r.action.t) {
+    act = opt.done ? `<span class="stamp">${ic('check')}<span>انجام شد</span></span>` : remedyBtn(r.action, r.label || r.actionLabel);
+    if (!opt.done && opt.fail) act += `<p class="why">${ic('info')}<span>${esc(opt.fail)}</span></p>`;
+  }
+  const det = r.detail ? (opt.open ? `<span class="detail">${esc(r.detail)}</span>` : ` <button type="button" class="more-btn" data-a="more" data-i="${i}">بیشتر بخوان</button>`) : '';
   return `<div class="letter tone-${toneOf(r.tone)}${where ? ' has-place' : ''}" data-i="${i}" ${where ? `data-a="goto" ${where} role="button" tabindex="0"` : ''} style="--i:${i}">
-    <span class="medal">${ic(adv.icon)}</span>
-    <div class="lt"><small>${esc(adv.fa)}${adv.role ? ` · ${esc(adv.role)}` : ''}</small>${r.title ? `<b>${esc(r.title)}</b>` : ''}<span>${esc(r.text || '')}</span>${det}${act ? `<div class="lact">${act}</div>` : ''}</div>
+    <div class="lt"><p class="lh">${ic(adv.icon)}<b>${esc(r.title || adv.role || '')}</b><small>${esc(adv.fa)}</small></p>
+    <p class="ltx">${esc(r.text || '')}${det}</p>${act ? `<div class="lact">${act}</div>` : ''}</div>
     ${where ? `<span class="go" aria-hidden="true">${ic('eye')}</span>` : ''}</div>`;
 }
 export function minorHtml(r) {

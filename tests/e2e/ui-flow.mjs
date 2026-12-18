@@ -140,7 +140,10 @@ try {
         if (await visible('.ui-sheet.forecast')) await tap('.ui-sheet.forecast [data-a="go"]', 'فرمان حرکت');
         else if (await visible('.ui-sheet.confirm [data-a="ok"]')) await tap('.ui-sheet.confirm [data-a="ok"]', 'مُهر کن');
         const g1 = (await state()).gold;
-        step(`remedy done: gold ${g0} -> ${g1}`);
+        await page.waitForTimeout(300);
+        const stamped = await page.locator('.ui-letters .stamp').count(), why = await page.locator('.ui-letters .lact .why').count();
+        if (!stamped && !why && await visible('.ui-letters')) throw new Error('the remedy said neither «انجام شد» nor why it failed');
+        step(`remedy done: gold ${g0} -> ${g1}${stamped ? ', stamped «انجام شد»' : why ? ', reason shown' : ''}`);
         await shot(`remedy${m}`);
       }
       await tap('.ui-letters [data-a="read"]', 'خواندم');

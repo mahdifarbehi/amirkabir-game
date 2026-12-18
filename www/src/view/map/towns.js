@@ -284,7 +284,7 @@ function wallRing(B, t, side, veil) {
       banner(B, side, x0 - ux * 0.5, z0 - uz * 0.5, hW + 1.75, 0.8);
     } else if (v.i % 4 === 0 && t.walls > 0) {
       B.add(T.cyl8, x0, 0, z0, 0.62, hW + 0.24, 0.62, 0, wc, wt);
-      if (v.i % 8 === 4) banner(B, side, x0, z0, hW + 1.35, 0.6);
+      if (v.i % 8 === 4 || veil) banner(B, side, x0, z0, hW + (veil ? 1.6 : 1.35), veil ? 0.72 : 0.6);
     }
   }
   // a thin band of the owner's colour at the foot of the wall: readable from far away
@@ -302,20 +302,40 @@ function groundPlate(B, t, col) {
     B.tri(0, 0.05, 0, cos(a1) * r1, 0.05, sin(a1) * r1, cos(a0) * r0, 0.05, sin(a0) * r0, col);
   }
 }
-function siegeCamp(B, t, side) {
-  const rnd = rng(t.seed + 99), fa = t.fields[0];
-  for (let a = 0.1; a < PI * 2; ) {
-    const r = wallR(t, a) + 2.5 + rnd() * 0.5;
-    const nearField = t.fields.some(f => abs(atan2(sin(a - f), cos(a - f))) < 0.5), nearGate = t.gates.some(g => abs(atan2(sin(a - g.a), cos(a - g.a))) < 0.1);
-    if (!nearField && !nearGate) {
+function siegeCamp(B, t, side, men) {
+  const rnd = rng(t.seed + 99), rows = men > 5000 ? 3 : men > 2500 ? 2 : 1, white = mix(K.plaster, K.mudWhite, 0.4);
+  const off = (a, q) => abs(atan2(sin(a - q), cos(a - q)));
+  for (let row = 0; row < rows; row++) for (let a = 0.1 + row * 0.05; a < PI * 2; ) {
+    const r = wallR(t, a) + 2.5 + row * 1.3;
+    const nearField = t.fields.some(f => off(a, f) < 0.5), nearGate = t.gates.some(g => off(a, g.a) < 0.11), arc = row === 0 || off(a, PI / 2) < 0.5 + row * 0.35;
+    if (!nearField && !nearGate && arc) {
       const x = cos(a) * r, z = sin(a) * r;
-      B.add(T.tent, x, 0, z, 0.5, 0.36, 0.62, -a + PI / 2, K.mudWhite);
-      if (rnd() < 0.3) { pole(B, x + 0.4, z, 1.0); flag(B, side, x + 0.43, 0.62, z, 0.45, 0.2); }
+      B.add(T.tent, x, 0, z, 0.5, 0.36, 0.62, -a + PI / 2, white);
+      if (row === 0 && rnd() < 0.25) { pole(B, x + 0.4, z, 1.0); flag(B, side, x + 0.43, 0.62, z, 0.45, 0.2); }
     }
-    a += 1.5 / r + rnd() * 0.06;
+    a += 1.25 / r;
   }
-  for (const k of [-0.3, -0.12, 0.12, 0.3]) { const a = PI / 2 + k, r = wallR(t, a) + 1.5; gun(B, cos(a) * r, sin(a) * r, PI); }
-  void fa;
+  // the gun line facing the wall, behind a low bank; picket lines of horses behind the tents
+  const ng = 3 + rows;
+  for (let i = 0; i < ng; i++) { const a = PI / 2 + (i - (ng - 1) / 2) * 0.13, r = wallR(t, a) + 1.5; gun(B, cos(a) * r, sin(a) * r, PI); B.add(T.box, cos(a) * (r - 0.35), 0, sin(a) * (r - 0.35), 0.6, 0.12, 0.16, 0, mix(K.adobeDark, GROUND, 0.4), GROUND); }
+  for (const sd of [-1, 1]) {
+    const a = PI / 2 + sd * 0.95, r = wallR(t, a) + 3.4 + rows * 1.3, x = cos(a) * r, z = sin(a) * r;
+    B.add(T.box, x, 0.14, z, 2.2, 0.03, 0.03, 0, K.timber, K.timber);
+    for (let i = 0; i < 4 + rows; i++) { const hx = x - 0.9 + i * (1.8 / (3 + rows)); B.add(T.box, hx, 0, z + 0.2, 0.1, 0.2, 0.3, 0, mul(K.timber, 0.8 + (i % 3) * 0.2), K.timber); }
+  }
+}
+// The ground round a town: a few dry tufts, stones and low bushes, and a hint of ruts leaving every gate.
+function surrounds(B, t) {
+  const rnd = rng(t.seed + 31), off = (a, q) => abs(atan2(sin(a - q), cos(a - q)));
+  const tuft = mix(K.wheat, K.fieldDark, 0.35), stone = mix(K.rock, K.sand, 0.5), bush = mix(K.plane, K.sand, 0.3), rut = mix(GROUND, K.adobeDark, 0.5);
+  for (let i = 0; i < 22 + t.tier * 8; i++) {
+    const a = rnd() * PI * 2, r = wallR(t, a) + 1.3 + rnd() * rnd() * 9.5, x = cos(a) * r, z = sin(a) * r, k = rnd(), s = 0.75 + rnd() * 0.6;
+    if (t.fields.some(q => off(a, q) < 0.66) || t.gates.some(g => off(a, g.a) < 0.1)) continue;
+    if (k < 0.5) B.add(T.cone6, x, 0, z, 0.3 * s, 0.18 * s, 0.3 * s, rnd() * 3, tuft);
+    else if (k < 0.8) B.add(T.box, x, 0, z, 0.26 * s, 0.11 * s, 0.2 * s, rnd() * 3, stone, mix(stone, K.plaster, 0.3));
+    else B.add(T.round, x, -0.05, z, 0.6 * s, 0.36 * s, 0.6 * s, rnd() * 3, bush, null);
+  }
+  for (const g of t.gates) { const r = wallR(t, g.a), c = cos(g.a), s = sin(g.a); for (const k of [-0.15, 0.15]) B.rect(c * (r + 2.4) - s * k, s * (r + 2.4) + c * k, 4.2, 0.055, -g.a, 0.1, rut); }
 }
 
 // Where the house clusters and walled gardens go, per tier, as fractions of R: [fx, fz, cols, rows, turn] / [fx, fz, w, d].
@@ -340,7 +360,8 @@ export function buildTown(t, vs, opt = {}) {
   if (core) {
     groundPlate(B, t, gov ? GROUND : mix(GROUND, HAZE, 0.35));
     wallRing(B, t, side, !gov);
-    if (vs.siege) siegeCamp(B, t, vs.siege.side || 'gov');
+    if (vs.siege) siegeCamp(B, t, vs.siege.side || 'gov', vs.siege.n || 0);
+    surrounds(B, t);
   }
   if (!gov) {
     if (core) {
@@ -351,6 +372,17 @@ export function buildTown(t, vs, opt = {}) {
         for (let i = 0; i < n; i++) B.add(T.box, fx * R + (rnd() - 0.5) * 0.3 * R, 0, fz * R + (rnd() - 0.5) * 0.3 * R, 1 + rnd() * 1.2, 0.3 + rnd() * 0.25, 0.9 + rnd() * 1.1, 0, m, m2);
       }
       if (t.special === 'shrine') shrine(B, t, -0.5 * R, -0.04 * R, true); else mosque(B, t, -0.58 * R, -0.04 * R, [0, 0.85, 1, 1.25][t.tier], true);
+      // what shows above the wall and the veil: windcatchers, a citadel block with its dome, watchfires at the gates
+      const top = mix(K.adobeLight, HAZE, 0.3), dk = mix(K.adobeDark, HAZE, 0.2), hV = 0.62 + 0.14 * t.walls;
+      for (let i = 0; i < 3 + t.tier * 2; i++) {
+        const a = rnd() * PI * 2, r = (0.25 + rnd() * 0.55) * R, x = cos(a) * r, z = sin(a) * r;
+        B.add(T.box, x, 0, z, 0.34, hV + 0.55 + rnd() * 0.5, 0.34, 0, dk, top); B.add(T.box, x, hV + 0.2, z, 0.4, 0.08, 0.4, 0, K.ink, top);
+      }
+      B.add(T.box, 0.1 * R, 0, -0.52 * R, 0.3 * R, hV + 0.25, 0.2 * R, 0, dk, top); B.add(T.domeLo, 0.1 * R, hV + 0.25, -0.52 * R, 0.13 * R, 0.09 * R, 0.13 * R, 0, mix(K.plaster, HAZE, 0.3));
+      for (const g of t.gates) for (const k of [-1, 1]) {
+        const r = wallR(t, g.a) + 0.9, x = cos(g.a) * r - sin(g.a) * k * 0.95, z = sin(g.a) * r + cos(g.a) * k * 0.95;
+        B.add(T.cyl6, x, 0, z, 0.2, 0.3, 0.2, 0, K.ink, K.ink); B.add(T.cone6, x, 0.3, z, 0.2, 0.36, 0.2, 0, [2.6, 1.05, 0.22]);
+      }
     }
     return { geo: B.toGeometry(), sites: out };
   }
@@ -369,6 +401,14 @@ export function buildTown(t, vs, opt = {}) {
     } else B.add(T.cyl8, 0, 0.066, -0.04 * R, 0.5, 0.14, 0.5, 0, K.plaster, K.pool);
     if (t.special === 'shrine') shrine(B, t, -0.5 * R, -0.04 * R, false); else mosque(B, t, -0.58 * R, -0.04 * R, [0, 0.85, 1, 1.25][t.tier], false);
     palace(B, t, side, rnd);
+    // water and shade: a jub beside the main street, planes along the gate road and the palace street
+    const zEnd = 0.17 * R + bazaarBays(t, b.bazaar | 0) * 0.84, g2 = rng(t.seed + 12);
+    B.rect(0.47, (0.08 * R + sg) / 2, 0.09, sg - 0.08 * R - 0.3, 0, 0.068, K.river);
+    if (t.tier >= 2) B.rect(0, -0.04 * R - 0.4, wallR(t, 0) * 1.5, 0.08, 0, 0.069, K.river);
+    for (let z = zEnd + 1.1; z < sg - 0.8; z += 1.45) for (const sx of [-1, 1]) tree(B, sx * 0.92, z + (sx > 0 ? 0.35 : 0), 0.6 + 0.08 * t.tier, 1, g2);
+    if (t.tier >= 2) for (let z = -0.2 * R; z > -0.43 * R; z -= 1.3) for (const sx of [-1, 1]) tree(B, sx * 0.62, z, 0.58, 1, g2);
+    if (t.tier === 1) { tree(B, -0.9, -0.04 * R - 0.7, 0.7, 1, g2); tree(B, 0.9, -0.04 * R + 0.7, 0.7, 1, g2); }
+    if (t.tier === 3) for (const sx of [-1, 1]) for (const sz of [-1, 1]) tree(B, sx * 0.09 * R, -0.04 * R + sz * (0.13 * R + 0.15), 0.74, 1, g2);
     // house clusters, tight, each with a walled garden; the rest of the ground stays open
     const plan = PLAN[t.tier] || PLAN[2];
     for (const [fx, fz, cols, rows, rot] of plan.clusters) cluster(B, fx * R, fz * R, cols, rows, rnd, rot || 0);

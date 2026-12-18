@@ -47,12 +47,14 @@ export function buildRoads(B, heightAt, vis, k) {
       if (work && i % 3 === 0) { const sd = (i / 3) & 1 ? 1 : -1; B.add(T.box, x + nx * off * sd, y, z + nz * off * sd, 0.05 * s, 0.6 * s, 0.05 * s, 0, K.timber, K.gold); if (i % 9 === 0) B.add(T.cone6, x - nx * off * sd, y, z - nz * off * sd, 0.5 * s, 0.22 * s, 0.5 * s, i, K.sand); }
       if (!imp && r.kind === 'desert' && i % 9 === 4) B.add(T.cone6, x + nx * off, y, z + nz * off, 0.3 * s, 0.26 * s, 0.3 * s, i, mix(K.rock, K.sand, 0.4));
       if (imp && i === mid) {
-        const cx = x + nx * (off + 1.4 * s), cz = z + nz * (off + 1.4 * s), w = 1.5 * s, ry = Math.atan2(-nz, nx) + Math.PI / 2;
+        const csS = Math.max(1.7, Math.pow(k, 0.8));            // the caravanserai is what gold buys on a road: a visible little building at every zoom
+        const cx = x + nx * (off + 1.4 * csS), cz = z + nz * (off + 1.4 * csS), w = 1.6 * csS, ry = Math.atan2(-nz, nx) + Math.PI / 2;
         const cyy = heightAt(cx, cz);
         B.frame(cx, cyy, cz, ry);
-        for (const [dx, dz, sx, sz] of [[0, -1, w, 0.36 * s], [0, 1, w, 0.36 * s], [-1, 0, 0.36 * s, w], [1, 0, 0.36 * s, w]]) B.add(T.box, dx * (w / 2 - 0.18 * s), 0, dz * (w / 2 - 0.18 * s), sx, 0.4 * s, sz, 0, K.adobe, K.roof);
-        for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.add(T.domeLo, sx * (w / 2 - 0.18 * s), 0.4 * s, sz * (w / 2 - 0.18 * s), 0.36 * s, 0.22 * s, 0.36 * s, 0, K.plaster);
-        B.add(T.box, 0, 0, w / 2 - 0.16 * s, 0.4 * s, 0.56 * s, 0.4 * s, 0, K.plaster, K.tq);
+        for (const [dx, dz, sx, sz] of [[0, -1, w, 0.36 * csS], [0, 1, w, 0.36 * csS], [-1, 0, 0.36 * csS, w], [1, 0, 0.36 * csS, w]]) B.add(T.box, dx * (w / 2 - 0.18 * csS), 0, dz * (w / 2 - 0.18 * csS), sx, 0.4 * csS, sz, 0, K.adobe, K.roof);
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.add(T.domeLo, sx * (w / 2 - 0.18 * csS), 0.4 * csS, sz * (w / 2 - 0.18 * csS), 0.36 * csS, 0.22 * csS, 0.36 * csS, 0, K.plaster);
+        B.add(T.box, 0, 0, w / 2 - 0.16 * csS, 0.4 * csS, 0.56 * csS, 0.4 * csS, 0, K.plaster, K.tq);
+        B.add(T.box, 0, 0, 0, w * 0.5, 0.05 * csS, w * 0.5, 0, K.plaster, K.plaster); B.add(T.cyl6, 0, 0.05 * csS, 0, 0.22 * csS, 0.1 * csS, 0.22 * csS, 0, K.tq, K.tq);
         B.frame();
       }
     });

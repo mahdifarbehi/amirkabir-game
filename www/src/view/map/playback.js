@@ -6,7 +6,7 @@ import { rgb } from './builder.js';
 import { roadBetweenIds, roadPoint, armySlot, toWorld, ROAD, wallR } from './layout.js';
 import { buildTown, siteCentre } from './towns.js';
 
-const DUR = { move: 1.15, retreat: 0.85, battle: 1.35, siege: 0.8, capture: 1.5, built: 0.85, road: 0.85, recruited: 0.65, desert: 0.55 };
+const DUR = { advance: 0.95, move: 1.15, retreat: 0.85, battle: 1.35, siege: 0.8, capture: 1.5, built: 0.85, road: 0.85, recruited: 0.65, desert: 0.55 };
 const GROW = { built: 1, road: 1, recruited: 1, desert: 1 };
 const SIDECOL = { gov: rgb(PAL.govLight), rebel: rgb(PAL.rebelLight), khan: rgb(PAL.khanLight) };
 const ease = u => u * u * (3 - 2 * u), back = u => { const s = 1.7, v = u - 1; return v * v * ((s + 1) * v + s) + 1; };
@@ -45,7 +45,7 @@ export function createPlayback(C) {
         const a = armyOf(s.army, s.from); if (!a) return (s.skip = true);
         const A = C.TOWN[s.from], Bt = C.TOWN[s.to]; if (!A || !Bt) return (s.skip = true);
         s.r = roadBetweenIds(s.from, s.to);
-        s.x0 = a.x; s.z0 = a.z;
+        s.x0 = a.x; s.z0 = a.z; s.u0 = a.onRoad && a.roadTo === s.to && s.r ? a.frac : 0; a.onRoad = false;
         let k = 1; for (const id in C.vis.armies) { const o = C.vis.armies[id]; if (o !== a && o.at === s.to && !o.garrison) k++; }
         const fin = st().armies && st().armies[s.army];
         armySlot(Bt, fin && fin.garrison && fin.at === s.to ? 0 : k, _b); s.x1 = _b.x; s.z1 = _b.z;
@@ -55,8 +55,9 @@ export function createPlayback(C) {
         if (s.skip) return; const a = C.vis.armies[s.army]; if (!a) return;
         const e = ease(u); let x, z, dir;
         if (s.r) {
-          const p = 0.14, q = 0.86;
-          if (e < p) { roadPoint(s.r, s.from, 0, _a); const f = e / p; x = s.x0 + (_a.x - s.x0) * f; z = s.z0 + (_a.z - s.z0) * f; dir = Math.atan2(_a.x - s.x0, _a.z - s.z0); }
+          const p = s.u0 ? 0 : 0.14, q = 0.86;
+          if (s.u0 && e <= q) { roadPoint(s.r, s.from, s.u0 + (1 - s.u0) * (e / q), _a); x = _a.x; z = _a.z; dir = _a.dir; }
+          else if (e < p) { roadPoint(s.r, s.from, 0, _a); const f = e / p; x = s.x0 + (_a.x - s.x0) * f; z = s.z0 + (_a.z - s.z0) * f; dir = Math.atan2(_a.x - s.x0, _a.z - s.z0); }
           else if (e > q) { roadPoint(s.r, s.from, 1, _a); const f = (e - q) / (1 - q); x = _a.x + (s.x1 - _a.x) * f; z = _a.z + (s.z1 - _a.z) * f; dir = Math.atan2(s.x1 - _a.x, s.z1 - _a.z); }
           else { roadPoint(s.r, s.from, (e - p) / (q - p), _a); x = _a.x; z = _a.z; dir = _a.dir; }
         } else { x = s.x0 + (s.x1 - s.x0) * e; z = s.z0 + (s.z1 - s.z0) * e; dir = Math.atan2(s.x1 - s.x0, s.z1 - s.z0); }
@@ -153,6 +154,29 @@ export function createPlayback(C) {
     },
   };
   H.retreat = H.move;
+  // a month's march that does not reach the next town: the column moves on along the road and halts there
+  H.advance = {
+    begin(s) {
+      const a = armyOf(s.army, s.from); s.r = roadBetweenIds(s.from, s.to); if (!a || !s.r) return (s.skip = true);
+      s.x0 = a.x; s.z0 = a.z; s.f0 = a.onRoad && a.roadTo === s.to ? a.frac : 0;
+      a.moving = true; a.onRoad = false; C.armies.setFlat(s.army, false);
+    },
+    tick(s, u, time) {
+      if (s.skip) return; const a = C.vis.armies[s.army]; if (!a) return;
+      const e = ease(u), p = s.f0 ? 0 : 0.22; let x, z, dir;
+      if (e < p) { roadPoint(s.r, s.from, 0, _a); const f = e / p; x = s.x0 + (_a.x - s.x0) * f; z = s.z0 + (_a.z - s.z0) * f; dir = Math.atan2(_a.x - s.x0, _a.z - s.z0); }
+      else { roadPoint(s.r, s.from, s.f0 + (s.f1 - s.f0) * ((e - p) / (1 - p)), _a); x = _a.x; z = _a.z; dir = _a.dir; }
+      a.x = x; a.z = z; a.ry = dir; C.armies.place(s.army, x, z, dir, time + 0.01);
+      if (Math.random() < 0.2) C.fx.burst('dust', x, C.heightAt(x, z) + 0.1, z, 1, 0.45, null, 0.5);
+      if (s.lead && !C.onScreen(x, z, 40)) C.flyTo(x, z);
+      C.markLabels();
+    },
+    end(s) {
+      if (s.skip) return; const a = C.vis.armies[s.army]; if (!a) return;
+      roadPoint(s.r, s.from, s.f1, _a); a.x = _a.x; a.z = _a.z; a.ry = _a.dir; a.moving = false; a.onRoad = true; a.frac = s.f1; a.roadTo = s.to;
+      C.armies.place(s.army, a.x, a.z, a.ry, 0.001); C.markShadow();
+    },
+  };
 
   function begin(g) {
     const f = focusOf(g.steps[0]);
@@ -181,7 +205,7 @@ export function createPlayback(C) {
         groups = [];
         for (const s of steps) {
           const g = groups[groups.length - 1];
-          const cls = s.k === 'move' ? 'move' : GROW[s.k] ? 'grow' : s.k;
+          const cls = s.k === 'move' || s.k === 'advance' ? 'move' : GROW[s.k] ? 'grow' : s.k;
           const joins = g && g.cls === cls && (cls === 'grow' || (cls === 'move' && !g.steps.some(o => o.army === s.army))) && g.steps.length < 6;
           if (joins) { g.steps.push(s); g.dur = Math.max(g.dur, DUR[s.k]) + (cls === 'grow' ? 0.12 : 0); }
           else groups.push({ cls, steps: [s], dur: DUR[s.k] });

@@ -25,35 +25,64 @@ camera distances. Entry: `www/src/view/index.js` (`initView(canvas)`), parts in 
   owner on the map is frozen until the capture is shown. `'battle'` null dissolves it and re-syncs.
 - Bus handled: `game, state, select, pick, focus, turn:play, settings, cityview, city:focus, battle,
   battle:round`. Emitted: `city:district {city, b}` when a building standard is tapped.
-- `cityview` with an id flies in close and a little lower and remembers the camera; with null flies back.
+- `cityview` with an id flies in close and lower and remembers the camera; with null flies back.
   Rendering never stops for it.
 - Labels live in `#map-labels` (inserted before `#ui`) with `pointer-events: none`; taps are hit-tested in the
   canvas handler (40 px minimum target). Far view: owner-coloured ground rings, wider roads, smaller labels.
 
-## Budgets measured (lab box, headless Chromium + SwiftShader, 1280x720, real game, seed 7)
+## Round 2 additions
+- Armies on the road: an army with an order stands as a column part-way along its road, at
+  `prog / roadInfo(road).cost` (capped at 0.9). The sim reports only arrivals, so `turn:play` adds an
+  `advance` step for every army whose month ends on the road (derived from the new state), and a `move`
+  that starts on the road continues from that point. A new or cancelled order resets `prog` in the sim, so
+  the column is then drawn back in its town.
+- Ground: warmer trodden colour in soft patches round every town (terrain vertex colours), a few tufts,
+  stones and low bushes and short ruts at the gates (merged into the town mesh, no extra draw calls); hills
+  may come nearer the north wall. Government towns: a jub beside the main street (and across, tier 2+),
+  plane trees along the gate road, the palace street and the maidan.
+- Camera: close pitch 41 degrees, city view 30 degrees.
+- Battles: a field battle is staged on open ground on the side facing the enemy's home (Mashhad; Quchan
+  for a khan), 9 units off the wall, away from gates and fields; the loser flees towards
+  `result.retreatTo`; any change of owner of the battle town at the end plays the capture reveal, with or
+  without `result.captured`.
+- Veiled towns: banners on every tower, windcatchers and a citadel dome above the veil, watchfires at the
+  gates, a slowly breathing veil. Siege camp: 1 to 3 rows of white tents by the size of the besieging
+  side (2500 / 5000 men), gun line behind a bank, two picket lines of horses.
+- Pick mode: a tap on empty land calls `app.endPick()`; reach rings pulse; every reachable town's label
+  shows the months to arrive. Caravanserais are larger (at least 1.7x, growing with zoom-out).
+- Menu: a slow drift from Tehran to Mashhad and back at distance 120, in golden light.
+- Quality: `low / mid / high` change DPR, shadows, tree and figure counts and the fps cap at runtime.
+  Antialiasing is decided once when the view starts (off if it starts on low) and is NOT changed by a
+  later quality change; the renderer is not recreated.
+
+## Budgets measured (lab box, headless Chromium + SwiftShader, 1280x720, real game, seed 7, after round 2)
 Draw calls / triangles of one frame, shadow pass included (`renderer.info`, peak of 6 frames with a forced
-shadow refresh). Steady frames without a shadow refresh are lower (mid theatre: 54 / 116k).
+shadow refresh). Steady frames without a shadow refresh are lower (mid theatre: 55 / 137k).
 
 | view | low | mid | high |
 |---|---|---|---|
-| Tehran close-up (start of game) | 27 / 53k | 29 / 71k | 48 / 111k |
-| city view of Tehran | 30 / 58k | 32 / 76k | 51 / 117k |
-| mid zoom (d = 150) | 33 / 67k | 39 / 102k | 60 / 151k |
-| whole theatre (d = 640) | 53 / 102k | 67 / 151k | 92 / 209k |
-| battle staged at Semnan (steady frame) | 32 / 58k | 33 / 71k | 33 / 77k |
+| Tehran close-up (start of game) | 27 / 55k | 29 / 74k | 48 / 115k |
+| city view of Tehran | 30 / 60k | 32 / 79k | 51 / 120k |
+| mid zoom (d = 150) | 33 / 70k | 39 / 111k | 60 / 160k |
+| whole theatre (d = 640) | 53 / 113k | 67 / 173k | 92 / 231k |
 
+A staged battle measured 33 / 71k at mid before round 2 (steady frame); not re-measured after.
 Frame rate was only seen on the software renderer (7-40 fps there); it has NOT been measured on a phone.
 
 ## Known issues
 - No real-device run yet: fps, touch feel and pinch are untested on Android hardware.
-- Antialiasing is fixed when the renderer is created; changing quality at runtime does not change it.
-- High quality at whole-theatre zoom goes over the mid budget (92 calls, 209k triangles) on frames that
+- Antialiasing does not follow a runtime quality change (see above).
+- High quality at whole-theatre zoom is over the mid budget (92 calls, 231k triangles) on frames that
   refresh the shadow map (every 6th frame).
+- The Alborz snow line is not visible behind Tehran at the close view: the range is too near and tall for
+  the frame at a 30 degree pitch; only its foot slopes show along the top.
+- Building levels differ by size and parts (bays, domes, tents, plots) and by the pips on the standards;
+  no extra work was done on this in round 2. For tier 1 towns bazaar level 2 and 3 have the same number of
+  bays (level 3 adds the domed crossing and a caravanserai court).
 - The camel string and gate walkers pass through a field army standing before the south gate.
-- A field battle next to a besieged town is staged among the siege tents.
+- Assault, sortie and defence are still staged before the south gate, among the siege guns.
+- With touch there is no hover, so the gold path preview in pick mode shows only with a mouse.
 - Garrison size chips select the army; a tap on the town itself selects the town.
-- In pick mode a tap that hits nothing does nothing (it does not cancel the pick).
-- Veiled towns are still plain from close up; siege camp is sparse.
 - Cloud shadows are very faint (3 small ones at mid/high, none at low).
 - One "404 (File not found)" console line appears on some page loads; its source was not found (not a file
   of the view).

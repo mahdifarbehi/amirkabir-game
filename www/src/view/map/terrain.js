@@ -102,8 +102,9 @@ export function heightFn(x, z) {
   const rd = roadDist(x, z);
   if (rd < 13) h = lerp(min(h, _cap + 0.12 * rd), h, sstep(3, 13, rd));
   for (const t of towns) {
-    const d = hypot(x - t.x, z - t.z), r0 = t.R * 1.22 + 9;
-    if (d < r0 + 13) h = lerp(0, h, sstep(r0, r0 + 13, d));
+    const d = hypot(x - t.x, z - t.z), nn = d > 1 ? max(0, (t.z - z) / d) : 0, k = nn * nn;      // k: how far north of the town
+    const r0 = t.R * 1.22 + 9 - 4.5 * k, bl = 13 - 5 * k;                                        // hills may come nearer the north wall
+    if (d < r0 + bl) h = lerp(0, h, sstep(r0, r0 + bl, d));
   }
   return h;
 }
@@ -135,7 +136,7 @@ export function buildTerrain() {
   };
 
   const pos = new Float32Array(W * H * 3), colr = new Float32Array(W * H * 3);
-  const c = [0, 0, 0], rim = [0, 0, 0];
+  const c = [0, 0, 0], rim = [0, 0, 0], trod = [0, 0, 0];
   const put = (t, w) => { c[0] += (t[0] - c[0]) * w; c[1] += (t[1] - c[1]) * w; c[2] += (t[2] - c[2]) * w; };
   const sunXZ = hypot(SUN.x, SUN.z), sdx = SUN.x / sunXZ, sdz = SUN.z / sunXZ, rise = SUN.y / sunXZ;
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
@@ -157,10 +158,16 @@ export function buildTerrain() {
     // green: the Caspian side of the Alborz, the Gorgan plain, and oases round the towns
     const az = alborzZ(x);
     let wet = sstep(1, 14, az - z) * (1 - sstep(-8, 62, x)) * (1 - 0.75 * sstep(-108, -150, z) * sstep(-110, -80, x));
-    let oasis = 0;
+    let oasis = 0, near = 0;
     for (const t of towns) {
       const d = hypot(x - t.x, z - t.z), f = t.city.fertility;
+      near = max(near, 1 - sstep(t.R * 1.2 + 6, t.R * 1.2 + 24, d));
       oasis = max(oasis, (1 - sstep(t.R * 1.2 + 3, t.R * 1.2 + 11 + f * 9, d)) * min(1, 0.4 + f * 0.4));
+    }
+    if (near > 0.01 && salt > 1.1) {                     // trodden, warmer ground round every town, in soft patches
+      put(col.apricot, near * 0.34); put(col.warm, near * 0.5 * sstep(0.35, 0.62, fbm(x / 6.5 + 3, z / 6.5 + 8)));
+      trod[0] = col.warm[0] * 0.8; trod[1] = col.warm[1] * 0.74; trod[2] = col.warm[2] * 0.66;
+      put(trod, near * 0.42 * sstep(0.52, 0.72, fbm(x / 5 + 19, z / 5 + 4)));
     }
     const valley = 0.38 * sstep(60, 110, x) * (1 - sstep(-20, 14, z + (x - 180) * 0.1)) * sstep(-135, -100, z) * (0.5 + g1);
     const green = max(wet, oasis, valley);

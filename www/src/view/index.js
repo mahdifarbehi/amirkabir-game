@@ -5,7 +5,7 @@ import { app } from '../app.js';
 import { PAL } from './palette.js';
 import { CITIES, ROADS, cityById } from '../sim/data.js';
 import { Builder, T, rgb, mix } from './map/builder.js';
-import { TOWN, ROAD, wallR, toWorld, insideTown, armySlot, roadBetweenIds } from './map/layout.js';
+import { TOWN, ROAD, wallR, toWorld, insideTown, armySlot, roadBetweenIds, roadPoint } from './map/layout.js';
 import { buildTerrain, scatterTrees, treeGeometry, saltLines, SUN } from './map/terrain.js';
 import { buildTown, siteCentre } from './map/towns.js';
 import { buildRoads, buildStrip } from './map/roads.js';
@@ -113,16 +113,29 @@ export function initView(canvas) {
       if (c.id === frozen && vis.cities[c.id]) continue;
       const s = st && st.cities && st.cities[c.id];
       vis.cities[c.id] = s ? { owner: s.owner || c.owner, b: Object.assign({ bazaar: 0, farm: 0, granary: 0, barracks: 0 }, s.b), build: s.build ? { b: s.build.b } : null,
-        siege: s.siege ? { side: (st.armies && st.armies[s.siege.army] && st.armies[s.siege.army].side) || 'gov', army: s.siege.army } : null }
+        siege: s.siege ? { side: (st.armies && st.armies[s.siege.army] && st.armies[s.siege.army].side) || 'gov', army: s.siege.army, n: menAt(st, c.id, s.siege.army) } : null }
         : { owner: c.owner, b: { bazaar: c.tier >= 2 ? 1 : 0, farm: 1, granary: c.tier === 3 ? 1 : 0, barracks: c.tier === 3 ? 1 : 0 }, build: null, siege: null };
     }
     for (const r of ROADS) { const s = st && st.roads && st.roads[r.id]; vis.roads[r.id] = { improved: !!(s && s.improved), work: !!(s && s.work) }; }
     vis.armies = {};
     if (st && st.armies) for (const id in st.armies) { const a = st.armies[id]; if (a && TOWN[a.at]) vis.armies[id] = copyArmy(a); }
   }
-  function copyArmy(a) { return { id: a.id, side: a.side, at: a.at, inf: a.inf | 0, cav: a.cav | 0, art: a.art | 0, garrison: !!a.garrison, dest: a.dest || null, path: a.path || [], supplied: a.supplied !== false, x: 0, z: 0, ry: 0, moving: false }; }
+  function copyArmy(a) { return { id: a.id, side: a.side, at: a.at, inf: a.inf | 0, cav: a.cav | 0, art: a.art | 0, garrison: !!a.garrison, dest: a.dest || null, path: a.path || [], prog: +a.prog || 0, supplied: a.supplied !== false, x: 0, z: 0, ry: 0, moving: false, onRoad: false, frac: 0, roadTo: null }; }
+  function menAt(st, cityId, armyId) {              // everyone of the besieger's side camped at that town
+    const lead = st.armies && st.armies[armyId]; let n = 0;
+    if (lead) for (const id in st.armies) { const a = st.armies[id]; if (a.at === cityId && a.side === lead.side) n += (a.inf | 0) + (a.cav | 0); }
+    return n;
+  }
+  // How far along the road to its next town a marching army stands between months (0 = still in town).
+  function marchFrac(a) {
+    if (a.garrison || !a.dest || !a.path || !a.path.length || !(a.prog > 0)) return 0;
+    const r = roadBetweenIds(a.at, a.path[0]); if (!r) return 0;
+    let cost = 0; try { cost = app.game.roadInfo(r.id).cost; } catch (e) { cost = 0; }
+    if (!(cost > 0)) cost = 2;
+    const f = clamp(a.prog / cost, 0, 0.9); return f < 0.04 ? 0 : f;
+  }
 
-  function townSig(c) { return c.owner + '|' + c.b.bazaar + c.b.farm + c.b.granary + c.b.barracks + '|' + (c.build ? c.build.b : '') + '|' + (c.siege ? c.siege.side : ''); }
+  function townSig(c) { return c.owner + '|' + c.b.bazaar + c.b.farm + c.b.granary + c.b.barracks + '|' + (c.build ? c.build.b : '') + '|' + (c.siege ? c.siege.side + (c.siege.n > 5000 ? 3 : c.siege.n > 2500 ? 2 : 1) : ''); }
   function rebuildTown(id, opt) {
     const t = TOWN[id], c = vis.cities[id]; if (!t || !c) return;
     let e = towns[id];
@@ -165,17 +178,20 @@ export function initView(canvas) {
     for (const id of ids) {
       const a = vis.armies[id]; if (a.moving) continue;
       const t = TOWN[a.at]; if (!t) continue;
+      const f = marchFrac(a);
+      if (f) { roadPoint(roadBetweenIds(a.at, a.path[0]), a.at, f, _rp); a.x = _rp.x; a.z = _rp.z; a.ry = _rp.dir; a.onRoad = true; a.frac = f; a.roadTo = a.path[0]; continue; }
+      a.onRoad = false;
       const p = per[a.at] || (per[a.at] = { g: 0, f: 0 });
       const c = vis.cities[a.at], besieger = c && c.siege && c.siege.army === id;
       if (a.garrison) { armySlot(t, 0, _w); a.x = _w.x + p.g * 1.6; a.z = _w.z + (p.g ? 0.9 : 0); p.g++; a.ry = 0; }
       else { armySlot(t, besieger ? 1 : 1 + p.f + (c && c.siege && !besieger ? 1 : 0), _w); if (!besieger) p.f++; a.x = _w.x; a.z = _w.z; a.ry = besieger || a.side !== c.owner ? PI : 0; }
     }
   }
-  const armyList = [];
+  const armyList = [], _rp = { x: 0, z: 0, dir: 0 };
   function syncArmies(skipLayout) {
     if (!skipLayout) layoutArmies();
     armyList.length = 0;
-    for (const id in vis.armies) { const a = vis.armies[id]; if (a.hidden) continue; armyList.push({ id, side: a.side, inf: a.inf, cav: a.cav, art: a.art, x: a.x, z: a.z, ry: a.ry, flat: !a.moving }); }
+    for (const id in vis.armies) { const a = vis.armies[id]; if (a.hidden) continue; armyList.push({ id, side: a.side, inf: a.inf, cav: a.cav, art: a.art, x: a.x, z: a.z, ry: a.ry, flat: !a.moving && !a.onRoad, col: a.onRoad }); }
     armies.sync(armyList);
     shadowDirty = true; labelsDirty = true;
   }
@@ -200,7 +216,7 @@ export function initView(canvas) {
   const cam = { fx: -246, fz: 38, d: 160, gx: -246, gz: 38, gd: 160, vx: 0, vz: 0, ox: 0, oy: 0, t: 0, gt: 0, moved: true };
   const insets = { top: 0, right: 0, bottom: 0, left: 0 };
   let W = 1, H = 1, dMax = 520;
-  const pitchOf = d => (44 + 15 * sstep(D_MIN, 420, d) - 8 * cam.t) * PI / 180;      // cam.t: the lower, nearer look of the city view
+  const pitchOf = d => (41 + 18 * sstep(D_MIN, 420, d) - 11 * cam.t) * PI / 180;      // cam.t: the lower, nearer look of the city view
   const uppOf = d => (2 * d * tan(FOV * PI / 360)) / H;
   function limits() {
     const upp = uppOf(cam.gd), hx = upp * W * 0.5, hz = upp * H * 0.5 / sin(pitchOf(cam.gd));
@@ -447,7 +463,7 @@ export function initView(canvas) {
     const town = hitTown(sx, sy); if (town) return app.select('city', town);
     const army = hitArmy(sx, sy);
     if (army) { const a = vis.armies[army]; return app.pick ? (a && app.select('city', a.at)) : app.select('army', army); }
-    if (app.pick) return;                                        // a miss while choosing a destination does nothing
+    if (app.pick) return app.endPick();                          // a tap on empty land gives up choosing a destination
     const road = hitRoad(sx, sy); if (road) return app.select('road', road);
     app.select(null);
   }
@@ -518,10 +534,11 @@ export function initView(canvas) {
     }
   }
   let cvBack = null;                                  // where the camera was before the city view
+  function golden(on) { sun.color.set(on ? '#ffc98a' : PAL.sun); hemi.groundColor.set(on ? '#f0b070' : PAL.apricot); scene.fog.color.set(on ? '#f6d8a8' : PAL.haze); scene.background.set(on ? '#f6d8a8' : PAL.haze); }
 
   // ---- bus -------------------------------------------------------------------------------------------
   const offs = [
-    app.on('game', g => { battle.close(); cvBack = null; cam.gt = 0; syncAll(true); if (g) focusCity('tehran', true); else menuT = 0; labels.setVisible(!!g); }),
+    app.on('game', g => { battle.close(); cvBack = null; cam.gt = 0; golden(!g); syncAll(true); if (g) focusCity('tehran', true); else menuT = 0; labels.setVisible(!!g); }),
     app.on('state', () => { if (!playback.playing()) syncAll(); }),
     app.on('select', () => {
       syncSelection();
@@ -533,7 +550,18 @@ export function initView(canvas) {
     }),
     app.on('pick', () => { hoverCity = null; syncSelection(); }),
     app.on('focus', f => { if (!f) return; if (f.type === 'city') focusCity(f.id); else if (f.type === 'army' && vis.armies[f.id]) flyTo(vis.armies[f.id].x, vis.armies[f.id].z); }),
-    app.on('turn:play', report => { if (paused) { syncAll(); setTimeout(() => app.turnPlayed(), 0); } else playback.play(report); }),
+    app.on('turn:play', report => {
+      if (paused) { syncAll(); setTimeout(() => app.turnPlayed(), 0); return; }
+      // the sim reports only arrivals; a month's march that ends on the road is derived here from the new state
+      const steps = ((report && report.steps) || []).slice(), st = app.game && app.game.state;
+      try {
+        if (st && st.armies) for (const id in st.armies) {
+          const a = st.armies[id], f = TOWN[a.at] ? marchFrac(a) : 0, v = vis.armies[id];
+          if (f && !(v && v.onRoad && v.roadTo === a.path[0] && v.at === a.at && Math.abs(v.frac - f) < 0.02)) steps.push({ k: 'advance', army: id, from: a.at, to: a.path[0], f1: f });
+        }
+      } catch (e) { /* the plain report still plays */ }
+      playback.play({ steps });
+    }),
     app.on('settings', () => { if (app.settings.quality !== qName) applyQuality(); }),
     // one continuous world: the city view is this map, flown in close and a little lower; closing it flies back
     app.on('cityview', id => {
@@ -562,7 +590,8 @@ export function initView(canvas) {
     const dt = min(0.1, el / 1000); last = now; time += dt; frameNo++;
     fps += ((1000 / max(1, el)) - fps) * 0.1;
     if (vis.menu) {                                               // main menu: a slow drift over the country
-      menuT += dt; cam.gd = 150; cam.gx = -70 + 150 * sin(menuT * 0.021); cam.gz = -8 + 34 * sin(menuT * 0.033 + 1); cam.vx = cam.vz = 0;
+      menuT += dt; const A = TOWN.tehran, Bm = TOWN.mashhad, u = 0.5 - 0.5 * cos(menuT * 0.014);
+      cam.gd = 120; cam.gx = A.x + 10 + (Bm.x - A.x - 20) * u; cam.gz = A.z + (Bm.z - A.z) * u - 14 + 9 * sin(menuT * 0.05); cam.vx = cam.vz = 0;
     }
     applyCamera(dt);
     playback.update(min(0.5, el / 1000), time);
@@ -570,6 +599,8 @@ export function initView(canvas) {
     drill(time); townlife.update(dt, time);
     life.update(dt, time);
     fx.update(dt, H / (2 * tan(FOV * PI / 360)));
+    if (reachRings.count) reachRings.material.opacity = 0.6 + 0.3 * sin(time * 2.6);
+    haze.mesh.scale.y = 1 + 0.07 * sin(time * 0.45);
     if (selRing.visible) selRing.scale.setScalar(selRing.userData.base * (1 + 0.03 * sin(time * 3)));
     if (pulseRing.visible) { const u = (pulseRing.userData.t += dt * 1.6); pulseRing.scale.setScalar(pulseRing.userData.r * (0.7 + 0.5 * u)); pulseRing.material.opacity = max(0, 0.9 * (1 - u)); if (u >= 1) pulseRing.visible = false; }
     if (Q.clouds) {
@@ -591,6 +622,7 @@ export function initView(canvas) {
   canvas.addEventListener('webglcontextrestored', () => { shadowDirty = true; start(); });
 
   applyQuality();
+  golden(!app.game);
   syncAll(true);
   labels.setVisible(!!app.game);
   if (app.game) focusCity('tehran', true);

@@ -19,8 +19,9 @@ export function createBattle(C) {
   const _w = { x: 0, z: 0 }, P = {};
 
   function side(id, colourSide, f, home, fwd, lat, onWall) {
+    const fd = [-fwd[0], -fwd[1]];
     const inf = max(0, f.inf | 0), cav = max(0, f.cav | 0), art = max(0, f.art | 0), men = max(1, f.men != null ? f.men | 0 : inf + cav);
-    return { id, side: colourSide, inf, cav, art, men0: men, men, alive: 1, aliveFrom: 1, aliveTo: 1, menTo: men, home, fwd, lat, onWall: !!onWall, wallY: 0, order: null, flee: 0, march: false, gone: false, acc: 0, px: 0, pz: 0, py: 0, gunX: 0, gunZ: 0 };
+    return { id, side: colourSide, inf, cav, art, men0: men, men, alive: 1, aliveFrom: 1, aliveTo: 1, menTo: men, home, fwd, lat, fd, onWall: !!onWall, wallY: 0, order: null, flee: 0, march: false, gone: false, acc: 0, px: 0, pz: 0, py: 0, gunX: 0, gunZ: 0 };
   }
   function open(b) {
     try {
@@ -32,7 +33,23 @@ export function createBattle(C) {
       if (kind === 'assault') { o = side(OURS, 'gov', b.ours || {}, [0, wz + 3.8], [0, -1], [1, 0]); e = side(THEIRS, theirSide, b.theirs || {}, [0, wz], [0, 1], [1, 0], true); e.wallY = hW; }
       else if (kind === 'sortie') { o = side(OURS, 'gov', b.ours || {}, [0, wz + 7.4], [0, -1], [1, 0]); e = side(THEIRS, theirSide, b.theirs || {}, [0, wz + 2.0], [0, 1], [1, 0]); }
       else if (kind === 'defence') { o = side(OURS, 'gov', b.ours || {}, [0, wz + 2.0], [0, 1], [1, 0]); e = side(THEIRS, theirSide, b.theirs || {}, [0, wz + 7.4], [0, -1], [1, 0]); }
-      else { o = side(OURS, 'gov', b.ours || {}, [-3.3, wz + 5.6], [1, 0], [0, 1]); e = side(THEIRS, theirSide, b.theirs || {}, [3.3, wz + 5.6], [-1, 0], [0, 1]); }
+      else {
+        // open ground on the side of the town that looks towards the enemy's home, clear of gates, fields and the camp
+        const home = C.TOWN[theirSide === 'khan' ? 'quchan' : 'mashhad'] || t, far = home === t ? C.TOWN.tehran : home;
+        const dx = far.x - t.x, dz = far.z - t.z, cr = Math.cos(t.rot), sr = Math.sin(t.rot);
+        let want = atan2(dx * sr + dz * cr, dx * cr - dz * sr); if (home === t) want += PI;
+        const off = (a, q) => Math.abs(atan2(sin(a - q), Math.cos(a - q)));
+        let best = PI / 2, bs = 1e9;
+        for (let i = 0; i < 24; i++) {
+          const a = (i / 24) * PI * 2; let sc = off(a, want);
+          for (const g of t.gates) if (off(a, g.a) < 0.42) sc += 3;
+          for (const f of t.fields) if (off(a, f) < 0.85) sc += 3;
+          if (sc < bs) { bs = sc; best = a; }
+        }
+        const r = wallR(t, best) + 9.2, ox = Math.cos(best), oz = sin(best), cx = ox * r, cz = oz * r; let tx = -oz, tz = ox;
+        toWorld(t, cx - tx, cz - tz, _w); const xa = _w.x; toWorld(t, cx + tx, cz + tz, _w); if (xa > _w.x) { tx = -tx; tz = -tz; }     // ours on the Tehran side
+        o = side(OURS, 'gov', b.ours || {}, [cx - tx * 3.3, cz - tz * 3.3], [tx, tz], [ox, oz]); e = side(THEIRS, theirSide, b.theirs || {}, [cx + tx * 3.3, cz + tz * 3.3], [-tx, -tz], [ox, oz]);
+      }
       S = { at: b.at, t, kind, o, e, gap: hypot(o.home[0] - e.home[0], o.home[1] - e.home[1]), anim: null, end: null };
       C.stakes[0].visible = C.stakes[1].visible = false;
       inject(); C.syncArmies(); placeAll(0); frame();
@@ -69,15 +86,16 @@ export function createBattle(C) {
   function place(s, i, adv, sweep, time, moving) {
     const t = S.t, f = s.fwd, l = s.lat, heading = atan2(f[0], f[1]) + t.rot;
     const back = s.flee, sp = (s.order === 'hold' && !back ? 0.8 : 1) * (1 + (s.march ? 0 : back * 1.6));
-    toWorld(t, s.home[0] + f[0] * (adv - back * 9), s.home[1] + f[1] * (adv - back * 9), _w);
-    P.ix = _w.x; P.iz = _w.z; P.iry = back ? heading + PI : heading; P.iy = s.onWall ? s.wallY : null; P.line = s.onWall ? 16 : 0;
+    const d = s.fd, away = atan2(d[0], d[1]) + t.rot;
+    toWorld(t, s.home[0] + f[0] * adv + d[0] * back * 9, s.home[1] + f[1] * adv + d[1] * back * 9, _w);
+    P.ix = _w.x; P.iz = _w.z; P.iry = back ? away : heading; P.iy = s.onWall ? s.wallY : null; P.line = s.onWall ? 16 : 0;
     const sw = sin(PI * sweep), inside = s.onWall ? 1.7 : 0, run = s.onWall ? 0 : (S.gap + 0.6) * sw;
-    toWorld(t, s.home[0] + l[0] * (2.7 + 1.5 * sw) + f[0] * (-0.3 + run - back * 10 - inside), s.home[1] + l[1] * (2.7 + 1.5 * sw) + f[1] * (-0.3 + run - back * 10 - inside), _w);
-    P.cx = _w.x; P.cz = _w.z; P.cry = back || (sweep > 0.5 && sweep < 1) ? heading + PI : heading;
-    toWorld(t, s.home[0] - l[0] * 2.5 + f[0] * (0.5 - back * 7 - inside), s.home[1] - l[1] * 2.5 + f[1] * (0.5 - back * 7 - inside), _w);
+    toWorld(t, s.home[0] + l[0] * (2.7 + 1.5 * sw) + f[0] * (-0.3 + run - inside) + d[0] * back * 10, s.home[1] + l[1] * (2.7 + 1.5 * sw) + f[1] * (-0.3 + run - inside) + d[1] * back * 10, _w);
+    P.cx = _w.x; P.cz = _w.z; P.cry = back ? away : (sweep > 0.5 && sweep < 1) ? heading + PI : heading;
+    toWorld(t, s.home[0] - l[0] * 2.5 + f[0] * (0.5 - inside) + d[0] * back * 7, s.home[1] - l[1] * 2.5 + f[1] * (0.5 - inside) + d[1] * back * 7, _w);
     P.gx = _w.x; P.gz = _w.z; P.gry = heading; s.gunX = _w.x; s.gunZ = _w.z;
-    const bb = s.onWall ? 0.9 : 1.5 + back * 8;
-    toWorld(t, s.home[0] - f[0] * bb - l[0], s.home[1] - f[1] * bb - l[1], _w); P.bx = _w.x; P.bz = _w.z;
+    const bb = s.onWall ? 0.9 : 1.5;
+    toWorld(t, s.home[0] - f[0] * bb - l[0] + d[0] * back * 8, s.home[1] - f[1] * bb - l[1] + d[1] * back * 8, _w); P.bx = _w.x; P.bz = _w.z;
     P.alive = s.alive; P.spread = sp; P.t = moving || back ? time + 0.01 : 0; P.scale = s.march ? 1 : max(0, 1 - back * 1.05);
     s.px = P.ix; s.pz = P.iz; s.py = s.onWall ? s.wallY : 0.1;
     C.armies.placeParts(s.id, P);
@@ -117,11 +135,22 @@ export function createBattle(C) {
     if (!ev.done) return;
     // the end: the loser breaks and streams away; a taken town changes its banners and loses its veil
     const loser = S.o.order === 'withdraw' ? S.o : res.winner === 'gov' ? S.e : (res.winner === 'rebel' || res.winner === 'khan') ? S.o : null;
-    if (loser) { loser.march = loser === S.o && S.o.order === 'withdraw'; S.end = { u: 0, dur: 1.4, loser }; }
+    if (loser) {
+      loser.march = loser === S.o && S.o.order === 'withdraw'; S.end = { u: 0, dur: 1.4, loser };
+      const to = res.retreatTo && C.TOWN[res.retreatTo], t = S.t;            // flight goes towards the town the sim sends them to
+      if (to && to !== t && !(loser.onWall && res.captured)) {
+        toWorld(t, loser.home[0], loser.home[1], _w);
+        const dx = to.x - _w.x, dz = to.z - _w.z, cr = Math.cos(t.rot), sr = Math.sin(t.rot), lx = dx * cr - dz * sr, lz = dx * sr + dz * cr, n = hypot(lx, lz) || 1;
+        loser.fd = [lx / n, lz / n];
+      }
+    }
     const win = loser === S.e ? S.o : loser === S.o && !loser.march ? S.e : null;
     if (win) C.fx.burst('spark', win.px, 0.8, win.pz, 14, 1.6, SIDECOL[win.side]);
     C.stakes[0].visible = C.stakes[1].visible = false;
+    // a town that changed hands is always shown changing hands, whether or not the result names it
+    const real = app.game && app.game.state && app.game.state.cities && app.game.state.cities[S.at], seen = C.vis.cities[S.at];
     if (res.captured && C.TOWN[res.captured]) C.capture(res.captured, res.winner === 'gov' ? 'gov' : res.winner);
+    else if (real && seen && real.owner && real.owner !== seen.owner) C.capture(S.at, real.owner);
   }
   function fire(s, foe, dt) {                           // one side's noise and dust for this instant of the round
     const u = S.anim.u;

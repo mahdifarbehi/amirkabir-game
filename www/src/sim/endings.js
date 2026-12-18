@@ -4,22 +4,23 @@ import { govArmies, men, REFORMS, REFORM_IDS, prosperityOf } from './rules.js';
 import { dateFa, faNum, faDigits, joinFa, HOW_FA, monthsFa } from './text.js';
 
 export const RANKS = [
-  { min: 95, fa: 'امیرکبیر', text: 'چنان که تاریخ او را به یاد دارد.' },
-  { min: 75, fa: 'امیر نظام', text: 'سپاهی ساختید و کشوری که کار کرد.' },
-  { min: 55, fa: 'صدراعظم کاردان', text: 'کار را با کمترین هزینه پیش بردید.' },
-  { min: 35, fa: 'وزیر کوشا', text: 'به سختی، اما رسیدید.' },
+  { min: 100, fa: 'امیرکبیر', text: 'چنان که تاریخ او را به یاد دارد: شورش فرو نشست و کشور آباد شد.' },
+  { min: 85, fa: 'امیر نظام', text: 'سپاهی ساختید و کشوری که کار کرد.' },
+  { min: 70, fa: 'صدراعظم کاردان', text: 'کار را پیش بردید؛ آبادانی کم ماند.' },
+  { min: 55, fa: 'وزیر کوشا', text: 'به سختی، اما رسیدید.' },
   { min: -999, fa: 'میرزای تازه‌کار', text: 'پیروز شدید؛ دفعه بعد زودتر، آبادتر و کم‌خون‌تر.' },
 ];
 
 // Speed, the Shah's trust, a treasury left in order, and prosperity (buildings, caravanserai roads, reforms and
-// towns won without blood; see prosperityOf), which weighs as much as speed.
+// towns won without blood; see prosperityOf), which is the biggest part. Speed counts against a fixed 36 months on
+// every difficulty, so the long «آرام» clock does not inflate it.
 export function scoreOf(s) {
   const months = s.turn;
-  const speed = Math.max(0, s.maxTurns - months) * 2.5;
+  const speed = Math.max(0, 36 - months) * 1.0;
   const trust = s.trust * 0.3;
   const treasury = Math.min(10, Math.max(0, s.gold) / 100);
   const pr = prosperityOf(s);
-  const prosperity = pr.score * 0.6;
+  const prosperity = pr.score * 1.0;
   const total = Math.round(speed + trust + treasury + prosperity);
   return { total, prosperity: pr, parts: { speed: Math.round(speed), trust: Math.round(trust), treasury: Math.round(treasury), prosperity: Math.round(prosperity) } };
 }
