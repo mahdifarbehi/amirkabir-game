@@ -161,7 +161,9 @@ export function update() {
       // the popover sits above the bubble: put the bubble beside it, level with the button
       const q = pop.getBoundingClientRect();
       const y = clampY(r.top + r.height / 2 - bh / 2);
-      if (q.right + 12 + bw <= W - 4) cands.push({ k: 'side-r', x: q.right + 12, y, bar: true });
+      const free = x => !(pr && meets(x, y, bw, bh, pr));
+      if (q.right + 12 + bw <= W - 4 && free(q.right + 12)) cands.push({ k: 'side-r', x: q.right + 12, y, bar: true });
+      else if (q.left - 12 - bw >= 4 && free(q.left - 12 - bw)) cands.push({ k: 'side', x: q.left - 12 - bw, y, bar: true });
       else cands.push({ k: 'above', x: clampX(q.left), y: Math.max(Z.t, q.top - bh - 10), bar: true });
     } else if (inPanel && landscape && pr && pr.left > bw + 20) {
       cands.push({ k: 'side', x: pr.left - bw - 12, y: clampY(r.top + r.height / 2 - bh / 2) });

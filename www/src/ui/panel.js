@@ -128,7 +128,7 @@ function courtView() {
   // the tab already says «اکنون»: no section title; objective, its one-sentence reason and the ready actions first
   const objH = o ? `<section class="sec objective">
       <p class="otitle">${ic('flag')}<b>${esc(o.title || '')}</b>${meter(+o.progress || 0, 'gold')}</p>
-      ${o.why ? `<p class="owhy">${esc(o.why)}</p>` : ''}
+      ${o.why ? `<p class="owhy clamp" data-a="expand-why">${esc(o.why)}</p>` : ''}
       ${suggestHtml(o, 4, false)}
       ${arr(o.blockers).length ? `<ul class="blockers">${arr(o.blockers).map(b => `<li>${ic('dot')}<span>${esc(b)}</span></li>`).join('')}</ul>` : ''}
       ${city ? `<button type="button" class="link" data-a="show-city" data-city="${esc(city)}">${ic('eye')}<span>نشانم بده</span></button>` : ''}
@@ -405,6 +405,7 @@ function onClick(e) {
     }
     return;
   }
+  if (a === 'expand-why') { b.classList.remove('clamp'); return; }
   if (a === 'point-next') { sfx('tap'); pointNext(); return; }
   if (a === 'do' && b.closest('.suggest')) ctx.coachEvent('suggest');
   switch (a) {

@@ -151,12 +151,13 @@ export function showObjective(anchor) {
   const bl = arr(o.blockers);
   const h = `<h3>${ic('flag')} ${esc(o.title || '')}</h3>
     ${meter(+o.progress || 0, 'gold')}
-    ${o.why ? `<p>${esc(o.why)}</p>` : ''}
+    ${o.why ? `<p class="owhy clamp" data-a="expand-why">${esc(o.why)}</p>` : ''}
+    ${suggestHtml(o, 3)}
     ${bl.length ? `<h4>چه چیزی مانده است</h4><ul class="blockers">${bl.map(b => `<li>${ic('dot')}<span>${esc(b)}</span></li>`).join('')}</ul>` : ''}
-    ${suggestHtml(o, 2)}
     <div class="row">${city ? `<button type="button" class="ghost small" data-show="${esc(city)}">${ic('eye')}<span>نشانم بده</span></button>` : ''}
     <button type="button" class="link" data-go="court">${ic('court')} دربار</button></div>`;
   popover(anchor || obj, h, ev => {
+    const ex = ev.target.closest('.owhy.clamp'); if (ex) { ex.classList.remove('clamp'); return; }
     const dis = ev.target.closest('[aria-disabled="true"]');
     if (dis) { toast(dis.dataset.why || '', 'warn'); return; }
     const d = ev.target.closest('[data-a="do"]');
