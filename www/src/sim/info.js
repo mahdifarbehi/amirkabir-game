@@ -3,11 +3,12 @@ import { CITIES, BUILDINGS, UNITS, KHANS, ROADS, cityById, roadById, roadsOf, ot
 import {
   DIFF, econ, armiesAt, enemyArmiesAt, govArmies, men, power, sumPower, wallMult, oddsOf, findPath, etaTurns,
   supplyAt, supplyReach, upkeepOf, eatsOf, govEnemyCity, maxLevel, bazaarOut, farmOut, farmAvg, TAX, GRANARY_CAP,
-  TERMS_AT, unitCost, roadWorkCost, REFORMS, REFORM_IDS, supportDrop, isolated, mpOf, militiaOf, sideOfCity, isWinter,
+  TERMS_AT, unitCost, roadWorkCost, roadTrade, CARAVAN_TRADE, REFORMS, REFORM_IDS, supportDrop, isolated, mpOf, militiaOf, sideOfCity, isWinter,
 } from './rules.js';
-import { can, buildEffect, termsGift, khanGift, khanNeed, reformReq } from './actions.js';
+import { can, buildEffect, termsGift, termsNeed, khanGift, khanNeed, reformReq } from './actions.js';
 import { cname, faNum, goldFa, grainFa, menFa, monthsFa, joinFa, bfa, khanFa, ODDS_FA, OWNER_FA, STANCE_FA, forceFa } from './text.js';
 import { fieldArmy } from './ai.js';
+import { sallyOf } from './battle.js';
 
 export function economy(s) {
   const e = econ(s);
@@ -49,12 +50,13 @@ export function cityInfo(s, id) {
     const drop = supportDrop(s, id);
     const ours = sumPower(s, bes, { assault: true }), theirs = sumPower(s, def) * wallMult(s, id, guns);
     const odds = oddsOf(ours / Math.max(1, theirs));
-    const gift = termsGift(s, id);
+    const gift = termsGift(s, id), tn = termsNeed(s, id);
     siege = {
       army: st.siege.army, months: st.siege.months, mode: st.siege.mode, support: st.support, stores: st.stores,
       drop: drop.total, dropParts: drop.parts.map(p => ({ n: p.n, fa: p.fa })), isolated: isolated(s, id),
-      terms: { ok: st.support <= TERMS_AT && s.gold >= gift, gift, at: TERMS_AT,
-        reason: st.support > TERMS_AT ? `هواداری ${faNum(st.support)} است؛ از ${faNum(TERMS_AT)} و کمتر می‌پذیرند (حدود ${monthsFa(Math.ceil((st.support - TERMS_AT) / Math.max(1, drop.total)))} دیگر).` : (s.gold < gift ? `خزانه ${goldFa(gift - s.gold)} کم دارد.` : undefined) },
+      terms: { ok: st.support <= TERMS_AT && tn.ok && s.gold >= gift, gift, at: TERMS_AT, men: { have: tn.have, need: tn.need, short: tn.short },
+        reason: st.support > TERMS_AT ? `هواداری ${faNum(st.support)} است؛ از ${faNum(TERMS_AT)} و کمتر می‌پذیرند (حدود ${monthsFa(Math.ceil((st.support - TERMS_AT) / Math.max(1, drop.total)))} دیگر).${tn.ok ? '' : ` سپاه هم باید دست‌کم ${menFa(tn.need)} باشد؛ ${menFa(tn.short)} کم داریم.`}`
+          : !tn.ok ? `شهر به سپاهی کوچک‌تر از پادگانش تسلیم نمی‌شود: دست‌کم ${menFa(tn.need)} لازم است؛ ${menFa(tn.short)} کم داریم.` : (s.gold < gift ? `خزانه ${goldFa(gift - s.gold)} کم دارد.` : undefined) },
       assault: { odds, oddsFa: ODDS_FA[odds], ours: Math.round(ours), theirs: Math.round(theirs), walls: +wallMult(s, id, guns).toFixed(2) },
       defenders: forceFa(def.reduce((t, a) => ({ inf: t.inf + a.inf, cav: t.cav + a.cav, art: t.art + a.art }), { inf: 0, cav: 0, art: 0 })),
     };
@@ -67,7 +69,8 @@ export function cityInfo(s, id) {
     const kh = s.khans[kid], need = khanNeed(s, kid);
     khan = { id: kid, fa: khanFa(kid), tribe: KHANS[kid].tribe, seat: KHANS[kid].seat, stance: kh.stance, stanceFa: STANCE_FA[kh.stance],
       gift: khanGift(s, kid), riders: sumPower(s, armiesAt(s, KHANS[kid].seat, 'khan')) > 0 ? armiesAt(s, KHANS[kid].seat, 'khan').reduce((t, a) => t + men(a), 0) : 0,
-      need: kh.stance === 'gov' ? null : (need.kind === 'men' ? `سپاهی دست‌کم ${menFa(1000)} در ${cname(KHANS[kid].seat)} یا همسایگی` : `سپاهی به نیروی دست‌کم ${faNum(need.need)} در ${cname(KHANS[kid].seat)} یا همسایگی`),
+      need: kh.stance === 'gov' ? null : `سپاهی به نیروی دست‌کم ${faNum(need.need)} در ${cname(KHANS[kid].seat)} یا همسایگی${need.ok ? '' : `؛ بهترین ما ${faNum(need.have)} است و ${faNum(need.short)} کم دارد`}`,
+      needPower: kh.stance === 'gov' ? null : { need: need.need, have: need.have, short: need.short },
       can: kh.stance === 'gov' ? { ok: false, reason: 'بیعت کرده است.' } : can(s, { t: 'khan', khan: kid }) };
   }
   if (st.owner === 'gov') {
@@ -149,12 +152,20 @@ export function forecast(s, armyId, cityId) {
     // the battles this march will bring, and which arm will matter
     const fa = fieldArmy(s), khorasan = ['jajarm', 'bojnurd', 'quchan', 'sabzevar', 'nishapur', 'torshiz', 'torbat'];
     if (cityById[target].walls) notes.push(guns < 2 ? `دیوار ${cname(target)} بلند است؛ بی توپ، یورش دشوار است.` : `در یورش، ${faNum(guns)} توپ دیوار ${cname(target)} را می‌کوبند.`);
-    if (target === 'mashhad' && !s.flags.reckoning && def.length) notes.push('پادگان مشهد در آغاز محاصره بیرون می‌زند: نبردی سرنوشت‌ساز در پیش است.');
-    else if (d.ai !== 'none' && !s.flags.firstSally && def.length && khorasan.includes(target)) notes.push(`پادگان ${cname(target)} یک بار بیرون می‌زند تا سپاه ما را بیازماید: نبردی در پیش است.`);
-    if (fa && fa.at === target && d.ai !== 'none') notes.push('سواران سالار درون شهرند و بیرون خواهند زد؛ در برابر سواره، سنگر گرفتن کارساز است.');
-    if (d.sortie && def.length && sumPower(s, def) > sumPower(s, [a, ...already], { supplied: sup.ok }) * d.sortie) notes.push('پادگان شهر از این سپاه قوی‌تر است و بیرون می‌زند؛ سپاه بزرگ‌تری لازم است.');
+    // the one sally this siege will bring, if any, with its odds (battle.js sallyOf)
+    let sallyInfo = null;
+    const sally = sallyOf(s, target, [a, ...already], 'arrive') || sallyOf(s, target, [a, ...already], 'month');
+    if (sally) {
+      const sp = sumPower(s, sally.who), so = sumPower(s, [a, ...already], { supplied: sup.ok }), so2 = oddsOf(so / Math.max(1, sp));
+      const who = sally.why === 'horse' ? 'سواران سالار' : `پادگان ${cname(target)}`;
+      sallyInfo = { why: sally.why, odds: so2, oddsFa: ODDS_FA[so2], men: sally.who.reduce((t, x) => t + men(x), 0) };
+      notes.push(`پادگان بیرون می‌زند: ${who} با ${menFa(sallyInfo.men)} ${sally.why === 'reckoning' || sally.why === 'first' ? 'در آغاز محاصره' : 'در ماه نخست محاصره'} می‌جنگد؛ بخت ما ${ODDS_FA[so2]}.${sally.why === 'strong' ? ' سپاه بزرگ‌تری لازم است.' : ''}`);
+      if (sally.why === 'horse') notes.push('در برابر سواره، سنگر گرفتن کارساز است.');
+    }
     if (st.owner === 'khan') notes.push(`${khanFa(st.khan)} با سالار است؛ می‌شود به جای جنگ پیشکش داد، اگر سپاهی به قدر کافی نزدیکش باشد.`);
-    return { kind: 'siege', odds, oddsFa: ODDS_FA[odds], ours: Math.round(ours), theirs: Math.round(theirs), walls: +walls.toFixed(2), ...base, notes };
+    const res = { kind: 'siege', odds, oddsFa: ODDS_FA[odds], ours: Math.round(ours), theirs: Math.round(theirs), walls: +walls.toFixed(2), ...base, notes };
+    if (sallyInfo) res.sally = sallyInfo;
+    return res;
   }
   const foes = enemyArmiesAt(s, target).filter(x => x.side === 'rebel');
   if (foes.length && a.side === 'gov') {
@@ -179,7 +190,8 @@ export function roadInfo(s, id) {
   const rs = s.roads[id];
   return { id, a: r.a, b: r.b, aFa: cname(r.a), bFa: cname(r.b), kind: r.kind, kindFa: { road: 'راه چاپاری', desert: 'منزل بی‌آب کویر', mountain: 'گردنه' }[r.kind],
     cost: rs.improved ? 1 : r.cost, baseCost: r.cost, len: r.len, improved: rs.improved, work: rs.work, workCost: roadWorkCost(r),
-    workFa: 'ساخت کاروانسرا و هموار کردن راه', can: rs.improved ? { ok: false, reason: 'کاروانسراهایش ساخته شده است.' } : can(s, { t: 'road', road: id }) };
+    workFa: 'ساخت کاروانسرا و هموار کردن راه', trade: roadTrade(s, id, true),
+    tradeFa: `کاروان‌ها به بازار هر سر راه ماهی ${faNum(CARAVAN_TRADE)} تومان می‌افزایند${roadTrade(s, id, true) ? ` (اکنون ${faNum(roadTrade(s, id, true))})` : '؛ اکنون هیچ سرش بازار ندارد'}.`, can: rs.improved ? { ok: false, reason: 'کاروانسراهایش ساخته شده است.' } : can(s, { t: 'road', road: id }) };
 }
 
 export function reformsInfo(s) {

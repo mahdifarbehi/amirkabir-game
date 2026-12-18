@@ -11,11 +11,12 @@ import {
 } from './rules.js';
 import { seasonOf, FARM_SEASON } from './data.js';
 import { cname, faNum, goldFa, grainFa, menFa, monthsFa, joinFa, bfa, khanFa, dateFa, ODDS_FA } from './text.js';
-import { can, termsGift, khanGift, khanNeed } from './actions.js';
+import { can, termsGift, termsNeed, khanGift, khanNeed } from './actions.js';
 import { fieldArmy, GARRISON_ENOUGH, planText } from './ai.js';
+import { sallyOf } from './battle.js';
 
 const EAST = new Set(['shahrud', ...KHORASAN]);
-const ARMY_GOAL = 4500;
+const ARMY_GOAL = 4000;
 export const mainArmy = s => govArmies(s).sort((a, b) => men(b) - men(a) || (a.id < b.id ? -1 : 1))[0] || null;
 const ok = (s, action) => !!action && can(s, action).ok;
 const building = (s, b) => CITIES.filter(c => s.cities[c.id].owner === 'gov' && s.cities[c.id].build && s.cities[c.id].build.b === b).map(c => c.id);
@@ -270,7 +271,12 @@ export function issues(s) {
     if (!st.siege) continue;
     const bes = armiesAt(s, c.id, 'gov'), def = enemyArmiesAt(s, c.id);
     const drop = supportDrop(s, c.id);
-    if (st.support <= TERMS_AT) {
+    const tn = termsNeed(s, c.id);
+    if (st.support <= TERMS_AT && !tn.ok) {
+      out.push({ id: 'termsmen_' + c.id, who: 'sardar', tone: 'warn', lvl: 1, prio: 74, cityId: c.id, noReport: true, title: `امان‌نامه ${cname(c.id)}`,
+        text: `شهر آماده امان‌نامه است اما سپاه ما ${menFa(tn.short)} کم دارد.`,
+        detail: `${cname(c.id)} به سپاهی کوچک‌تر از پادگانش تسلیم نمی‌شود: درون شهر ${menFa(tn.def)} است و دست‌کم ${menFa(tn.need)} لازم است. سرباز تازه یا ستونی دیگر به اردو بفرستید.` });
+    } else if (st.support <= TERMS_AT) {
       const gift = termsGift(s, c.id);
       push({ id: 'terms_' + c.id, who: 'monshi', tone: 'good', lvl: 1, prio: 74, title: `امان‌نامه ${cname(c.id)}`, cityId: c.id, noReport: true,
         fix: bes[0] ? { label: `امان‌نامه ${cname(c.id)} (${goldFa(gift)})`, action: { t: 'siege', army: bes[0].id, mode: 'terms' } } : null,
@@ -292,7 +298,7 @@ export function issues(s) {
   for (const k in KHANS) {
     if (s.khans[k].stance === 'gov') continue;
     const need = khanNeed(s, k), gift = khanGift(s, k);
-    if (!need.ok) continue;
+    if (!need.ok || (k === 'bojnurd' && s.flags.jafarRefused)) continue;
     push({ id: 'khan_' + k, who: 'monshi', tone: s.gold >= gift ? 'good' : 'info', lvl: 1, prio: 72, cityId: KHANS[k].seat, title: `بیعت ${khanFa(k)}`,
       fix: { label: `پیشکش برای ${khanFa(k)} (${goldFa(gift)})`, action: { t: 'khan', khan: k } },
       text: `${khanFa(k)} با پیشکش ${goldFa(gift)} بیعت می‌کند.`,
@@ -356,7 +362,11 @@ function clockFix(s) {
     if ((odds === 'good' || odds === 'crushing') && m.siege.mode !== 'assault') return { label: `یورش به مشهد (برآورد: ${ODDS_FA[odds]})`, action: { t: 'siege', army: bes[0].id, mode: 'assault' } };
     return null;
   }
-  if (!main.dest && !s.cities[main.at].siege && ok(s, { t: 'move', army: main.id, to: 'mashhad' })) return { label: `${main.name} رو به مشهد`, action: { t: 'move', army: main.id, to: 'mashhad' } };
+  if (!main.dest && !s.cities[main.at].siege && ok(s, { t: 'move', army: main.id, to: 'mashhad' })) {
+    const p = findPath(s, 'gov', main.at, 'mashhad');
+    if (p && !strongEnough(s, main, p.blockedAt || 'mashhad')) return null;      // never into a sally it would lose
+    return { label: `${main.name} رو به مشهد`, action: { t: 'move', army: main.id, to: 'mashhad' } };
+  }
   return null;
 }
 
@@ -405,7 +415,7 @@ const STEPS = ['treasury', 'grain', 'army', 'shahrud', 'khorasan', 'isolate', 'm
 function stepDone(s, id) {
   const e = econ(s);
   switch (id) {
-    case 'treasury': return e.goldNet >= 150;
+    case 'treasury': return e.goldNet >= 200;
     case 'army': return totalMen(s) >= ARMY_GOAL;
     case 'grain': return e.grainCap >= Math.max(1500, totalEat(s) * 3);
     case 'shahrud': return s.cities.shahrud.owner === 'gov' && s.cities.shahrud.b.granary >= 1 && govArmies(s).some(a => EAST.has(a.at) && men(a) >= 3000);
@@ -464,11 +474,14 @@ export function objective(s) {
 }
 
 // Is the army big enough to sit before this town without its garrison coming out on top?
+// Is the army big enough to sit before this town: no sally it would lose, and no garrison stronger than it?
 function strongEnough(s, a, town) {
   const d = DIFF[s.difficulty], def = enemyArmiesAt(s, town);
-  if (!def.length || !d.sortie) return true;
-  const ours = sumPower(s, armiesAt(s, a.at, 'gov'), { supplied: true });
-  return sumPower(s, def) <= ours * d.sortie * 0.9;
+  if (!def.length) return true;
+  const bes = armiesAt(s, a.at, 'gov'), ours = sumPower(s, bes, { supplied: true });
+  const sally = sallyOf(s, town, bes, 'arrive') || sallyOf(s, town, bes, 'month');
+  if (sally && sumPower(s, sally.who) * 1.1 > ours) return false;
+  return !d.sortie || sumPower(s, def) <= ours * d.sortie * 0.9;
 }
 // more men for the main army: columns join it, the barracks fill
 function reinforce(s, main, sug) {
@@ -478,7 +491,9 @@ function reinforce(s, main, sug) {
 }
 // the move to a town, or what it takes first
 function marchOn(s, out, main, town, label, sug) {
-  if (strongEnough(s, main, town)) { sug(label, { t: 'move', army: main.id, to: town }); return; }
+  const p = findPath(s, 'gov', main.at, town), dest = town;
+  if (p && p.blockedAt) town = p.blockedAt;                         // the town on the way is the one that sallies
+  if (strongEnough(s, main, town)) { sug(label, { t: 'move', army: main.id, to: dest }); return; }
   const def = enemyArmiesAt(s, town).reduce((t, a) => ({ inf: t.inf + a.inf, cav: t.cav + a.cav }), { inf: 0, cav: 0 });
   out.blockers.push(`درون ${cname(town)} ${menFa(def.inf + def.cav)} است و پیش از محاصره، سپاه بزرگ‌تری لازم است؛ وگرنه بیرون می‌زنند.`);
   reinforce(s, main, sug);
@@ -500,8 +515,8 @@ function chainObjective(s) {
   switch (id) {
     case 'treasury': {
       out.why = 'بی‌پول نه سرباز می‌شود گرفت نه انبار ساخت. هر ۵۰۰ سرباز پیاده ماهی ۲۰ تومان مواجب می‌خواهد؛ پیش از سپاه، درآمدی پایدار لازم است.';
-      out.progress = clamp(e.goldNet / 150);
-      out.blockers.push(`درآمد خالص ماهانه ${signedFa(e.goldNet)} تومان است؛ برای سپاهی که لازم داریم دست‌کم +${faNum(150)} می‌خواهیم.`);
+      out.progress = clamp(e.goldNet / 200);
+      out.blockers.push(`درآمد خالص ماهانه ${signedFa(e.goldNet)} تومان است؛ برای سپاهی که لازم داریم دست‌کم +${faNum(200)} می‌خواهیم.`);
       if (building(s, 'bazaar').length) out.blockers.push(`بازار ${joinFa(building(s, 'bazaar').map(cname))} در دست ساخت است.`);
       const fixes = [];
       if (ok(s, { t: 'reform', id: 'budget' })) fixes.push({ r: BUDGET_SAVING / REFORMS.budget.cost, label: `تنظیم دفتر مالیه (${goldFa(REFORMS.budget.cost)}، ماهی +${faNum(BUDGET_SAVING)})`, action: { t: 'reform', id: 'budget' } });
@@ -524,12 +539,17 @@ function chainObjective(s) {
       break;
     }
     case 'army': {
-      out.why = 'سالار در خراسان پادگان و سوار دارد. با کمتر از این شمار، نه محاصره دوام می‌آورد نه شهری پس گرفته می‌شود. سربازگیری به اندازه‌ای است که خزانه و انبار برتابند.';
+      out.why = 'سالار در خراسان پادگان و سوار دارد. با کمتر از این شمار، نه محاصره دوام می‌آورد نه شهری پس گرفته می‌شود. سپاهی آمیخته بهتر است: بیشتر پیاده، کمی سواره برای دیده‌بانی و دنبال کردن گریختگان، و پیش از شهرهای دیواردار توپ.';
       out.progress = clamp(army / ARMY_GOAL);
       out.blockers.push(`سپاه ${menFa(army)} است؛ ${menFa(ARMY_GOAL)} لازم است.`);
       const bar = CITIES.filter(c => s.cities[c.id].owner === 'gov' && s.cities[c.id].b.barracks > 0);
       out.blockers.push(`سربازخانه: ${joinFa(bar.map(c => `${c.fa} (درجه ${faNum(s.cities[c.id].b.barracks)})`))}؛ هر درجه ماهی یک دسته.`);
       const fits = bar.filter(c => recruitOk(s, c.id));
+      const all = govArmies(s).reduce((t, a) => ({ cav: t.cav + a.cav, art: t.art + a.art }), { cav: 0, art: 0 });
+      // a mixed army: about one man in eight a rider, and four guns or more for the walls
+      const cavAt = fits.find(c => s.cities[c.id].b.barracks >= 2), artAt = fits.find(c => s.cities[c.id].b.barracks >= 3);
+      if (cavAt && all.cav < army / 8) sug(`۳۰۰ سوار در ${cavAt.fa} (${goldFa(unitCost(s, 'cav'))})`, { t: 'recruit', city: cavAt.id, u: 'cav' });
+      if (artAt && all.art < 4) sug(`توپ در ${artAt.fa} (${goldFa(unitCost(s, 'art'))})`, { t: 'recruit', city: artAt.id, u: 'art' });
       for (const c of fits) sug(`۵۰۰ پیاده در ${c.fa} (${goldFa(unitCost(s, 'inf'))})`, { t: 'recruit', city: c.id, u: 'inf' });
       if (!fits.length && bar.some(c => ok(s, { t: 'recruit', city: c.id, u: 'inf' }))) {
         // what stops one more batch: name it and offer its fix
@@ -573,6 +593,10 @@ function chainObjective(s) {
       else out.blockers.push('سبزوار و جاجرم هنوز در دست دشمن‌اند.');
       for (const k of ['quchan', 'bojnurd']) if (s.khans[k].stance !== 'gov') sug(`پیشکش برای ${khanFa(k)} (${goldFa(khanGift(s, k))})`, { t: 'khan', khan: k });
       const bes = armiesAt(s, 'sabzevar', 'gov')[0];
+      if (bes && s1.siege && !termsNeed(s, 'sabzevar').ok) {
+        out.blockers.push(`امان‌نامه سبزوار سپاهی دست‌کم ${menFa(termsNeed(s, 'sabzevar').need)} می‌خواهد.`);
+        reinforce(s, bes, sug);
+      }
       if (bes && s1.support <= TERMS_AT) sug(`امان‌نامه سبزوار (${goldFa(termsGift(s, 'sabzevar'))})`, { t: 'siege', army: bes.id, mode: 'terms' });
       if (main && !main.dest && !s1.siege && !s.cities[main.at].siege) {
         marchOn(s, out, main, 'sabzevar', `${main.name} رو به سبزوار (راه بزرگ)`, sug);
@@ -603,12 +627,19 @@ function chainObjective(s) {
       if (!m.siege) out.blockers.push('مشهد هنوز در محاصره نیست.');
       else out.blockers.push(m.support <= TERMS_AT ? `امان‌نامه ممکن است: ${goldFa(termsGift(s, 'mashhad'))}.` : `هواداری ${faNum(m.support)}؛ امان‌نامه از ${faNum(TERMS_AT)} و کمتر. انبار شهر ${monthsFa(m.stores)} دارد.`);
       const bes = armiesAt(s, 'mashhad', 'gov')[0];
+      if (bes && m.siege && !termsNeed(s, 'mashhad').ok) {
+        const tn = termsNeed(s, 'mashhad');
+        out.blockers.push(`امان‌نامه سپاهی دست‌کم ${menFa(tn.need)} می‌خواهد؛ ${menFa(tn.short)} کم داریم.`);
+        reinforce(s, bes, sug);
+      }
       if (bes && m.support <= TERMS_AT) sug(`امان‌نامه مشهد (${goldFa(termsGift(s, 'mashhad'))})`, { t: 'siege', army: bes.id, mode: 'terms' });
       if (main && !m.siege && !main.dest && !s.cities[main.at].siege) marchOn(s, out, main, 'mashhad', `${main.name} رو به مشهد`, sug);
       break;
     }
   }
-  if (out.suggest.length < 2) out.suggest.push(...meanwhile(s, id, 3 - out.suggest.length));
+  // the main step, then up to two affordable things to build «در این میان» (2-4 good actions most months)
+  out.suggest = out.suggest.slice(0, 2);
+  out.suggest.push(...meanwhile(s, id, 2).filter(x => !out.suggest.some(y => JSON.stringify(y.action) === JSON.stringify(x.action))));
   out.cityId = { treasury: 'tehran', army: 'tehran', grain: 'shahrud', shahrud: 'shahrud', khorasan: 'sabzevar', isolate: 'mashhad', mashhad: 'mashhad' }[id];
   return out;
 }

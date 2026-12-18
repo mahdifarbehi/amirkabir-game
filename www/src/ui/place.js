@@ -135,7 +135,8 @@ export function letterHtml(r, i, opt = {}) {
   let act = '';
   if (r.action && r.action.t) {
     act = opt.done ? `<span class="stamp">${ic('check')}<span>انجام شد</span></span>` : remedyBtn(r.action, r.label || r.actionLabel);
-    if (!opt.done && opt.fail) act += `<p class="why">${ic('info')}<span>${esc(opt.fail)}</span></p>`;
+    const why = opt.done ? '' : opt.fail || (can(r.action).ok ? '' : can(r.action).reason || '');
+    if (why) act += `<p class="why">${ic('info')}<span>${esc(why)}</span></p>`;
   }
   const det = r.detail ? (opt.open ? `<span class="detail">${esc(r.detail)}</span>` : ` <button type="button" class="more-btn" data-a="more" data-i="${i}">بیشتر بخوان</button>`) : '';
   return `<div class="letter tone-${toneOf(r.tone)}${where ? ' has-place' : ''}" data-i="${i}" ${where ? `data-a="goto" ${where} role="button" tabindex="0"` : ''} style="--i:${i}">

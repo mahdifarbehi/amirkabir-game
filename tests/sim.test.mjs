@@ -172,11 +172,11 @@ test('can/do guards: every action refuses with a Persian reason and leaves state
     { t: 'recruit', city: 'tehran', u: 'art' }, { t: 'recruit', city: 'semnan', u: 'inf' }, { t: 'recruit', city: 'tehran', u: 'dragons' },
     { t: 'road', road: 'nishapur-mashhad' }, { t: 'road', road: 'no-road' }, { t: 'road', road: 'sabzevar-torshiz' },
     { t: 'move', army: 'zzz', to: 'semnan' }, { t: 'move', army: m.id, to: 'atlantis' }, { t: 'move', army: Object.values(g.state.armies).find(a => a.side === 'rebel').id, to: 'tehran' },
-    { t: 'split', army: m.id, inf: m.inf, cav: 0, art: 0 }, { t: 'split', army: m.id, inf: 0, cav: 0, art: 0 }, { t: 'split', army: m.id, inf: m.inf + 1 },
+    { t: 'split', army: m.id, inf: m.inf, cav: m.cav, art: m.art }, { t: 'split', army: m.id, inf: 0, cav: 0, art: 0 }, { t: 'split', army: m.id, inf: m.inf + 1 },
     { t: 'split', army: m.id, inf: 0, cav: 0, art: 2 }, { t: 'merge', army: m.id, into: m.id },
     { t: 'siege', army: m.id, mode: 'assault' }, { t: 'siege', army: m.id, mode: 'terms' },
     { t: 'khan', khan: 'bojnurd' }, { t: 'khan', khan: 'quchan' }, { t: 'khan', khan: 'nobody' },
-    { t: 'reform', id: 'nezam' }, { t: 'reform', id: 'magic' }, { t: 'decide', id: 'arrears', option: 'cut' }, { t: 'fly' }, null,
+    { t: 'reform', id: 'chapar' }, { t: 'reform', id: 'magic' }, { t: 'decide', id: 'arrears', option: 'cut' }, { t: 'fly' }, null,
   ];
   for (const a of bad) {
     const before = g.serialize();
@@ -195,6 +195,7 @@ test('can/do guards: every action refuses with a Persian reason and leaves state
   assert.equal(g.can({ t: 'build', city: 'tehran', b: 'farm' }).ok, false);
   // batches per month = barracks level
   assert.ok(g.do({ t: 'recruit', city: 'tehran', u: 'inf' }).ok);
+  assert.ok(g.do({ t: 'recruit', city: 'tehran', u: 'inf' }).ok);       // Tehran's barracks starts at level 2
   assert.equal(g.can({ t: 'recruit', city: 'tehran', u: 'inf' }).ok, false);
   // tier-1 towns stop at 2
   g.state.cities.semnan.b.farm = 2;
@@ -264,7 +265,8 @@ test('siege: blockade lowers stores and support; terms at <= 40; stores 0 means 
   const g = createGame({ seed: 31 });
   const s = g.state, m = main(g);
   s.cities.shahrud.b.granary = 1;
-  put(g, m.id, 'shahrud', 6000, 0, 4);
+  put(g, m.id, 'shahrud', 2600, 0, 4);                 // strong enough to besiege, not so strong that a sally is hopeless
+  assert.ok(/پادگان بیرون می‌زند/.test(g.can({ t: 'move', army: m.id, to: 'sabzevar' }).info), 'the move warns of the sally');
   g.do({ t: 'move', army: m.id, to: 'sabzevar' });
   for (let k = 0; k < 4 && !s.cities.sabzevar.siege; k++) g.endTurn();
   const st = s.cities.sabzevar;
@@ -272,6 +274,7 @@ test('siege: blockade lowers stores and support; terms at <= 40; stores 0 means 
   assert.equal(g.pendingBattle() && g.pendingBattle().kind, 'sortie', 'the first besieged town sallies out once');
   while (g.pendingBattle()) g.do({ t: 'battle', order: 'auto' });
   assert.ok(st.siege, 'the sally is beaten back');
+  put(g, m.id, 'sabzevar', 6000, 0, 4);
   const sup0 = st.support, sto0 = st.stores;
   const drop = g.cityInfo('sabzevar').siege.drop;
   g.endTurn();
@@ -281,6 +284,13 @@ test('siege: blockade lowers stores and support; terms at <= 40; stores 0 means 
   st.support = 45;
   assert.equal(g.can({ t: 'siege', army: m.id, mode: 'terms' }).ok, false);
   st.support = 40; s.gold = 5000;
+  // terms need besiegers at least 1.25 times the defenders, and the refusal names the shortfall
+  const defMen = g.cityInfo('sabzevar').siege.terms.men;
+  m.inf = Math.floor(defMen.need * 0.9);
+  const small = g.can({ t: 'siege', army: m.id, mode: 'terms' });
+  assert.equal(small.ok, false); assert.ok(/کم داریم/.test(small.reason), small.reason);
+  assert.ok(g.cityInfo('sabzevar').siege.terms.men.short > 0);
+  m.inf = 6000;
   const c = g.can({ t: 'siege', army: m.id, mode: 'terms' });
   assert.ok(c.ok);
   g.do({ t: 'siege', army: m.id, mode: 'terms' });
@@ -427,6 +437,7 @@ test('every ending is reachable: victory, dismissal, timeout', () => {
   assert.equal(h.state.over.result, 'dismissed');
   // timeout
   const t = createGame({ seed: 73, difficulty: 'normal' });
+  t.state.reforms.budget = true;                        // idle, but paying its way (doing nothing at all runs out of money)
   let rep;
   for (let k = 0; k < 40 && !t.state.over; k++) rep = t.endTurn();
   assert.equal(t.state.over.result, 'timeout');
@@ -437,6 +448,7 @@ test('every ending is reachable: victory, dismissal, timeout', () => {
 test('warnings come at least 3 months before either defeat', () => {
   // the clock: a player who does nothing is told well before the deadline
   const g = createGame({ seed: 81, difficulty: 'normal' });
+  g.state.reforms.budget = true;
   let firstClock = null;
   for (let k = 0; k < 40 && !g.state.over; k++) {
     const t = g.state.turn, rep = g.endTurn();
@@ -494,7 +506,8 @@ test('following only objective().suggest[0] never starves or leaves pay unpaid, 
 test('a pressing gap becomes the objective, with its remedy first', () => {
   const g = createGame({ seed: 91 });
   const m = main(g);
-  m.inf = 3500;                                         // more mouths than the stores can carry through winter
+  m.inf = 3000;                                         // more mouths than the stores can carry through winter
+  g.state.gold = 3000;                                  // (and money enough, so grain is the gap)
   const o = g.objective();
   assert.equal(o.id, 'urgent'); assert.equal(o.urgent, 'grain');
   assert.ok(o.title.startsWith('نخست'));
@@ -643,7 +656,7 @@ test('battles: order guards (no horse on walls, no guns without guns) and auto f
   const me = main(e);
   e.state.cities.nishapur.owner = 'gov'; e.state.cities.nishapur.b.granary = 1;
   for (const a of Object.values(e.state.armies)) if (a.at === 'nishapur' && a.side !== 'gov') delete e.state.armies[a.id];
-  put(e, me.id, 'nishapur', 6000, 500, 6);
+  put(e, me.id, 'nishapur', 3600, 400, 4);             // a sally against a far bigger army would be hopeless
   e.do({ t: 'move', army: me.id, to: 'mashhad' });
   for (let k = 0; k < 3 && !e.pendingBattle(); k++) e.endTurn();
   const rb = e.pendingBattle();

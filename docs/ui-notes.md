@@ -1,6 +1,6 @@
 # UI notes (ui team)
 
-Code: `www/src/ui/*.js`, `www/css/ui.css`, `www/src/audio.js`. Tests: `tests/e2e/ui-flow.mjs`, `tests/e2e/battle-flow.mjs` (lab box only).
+Code: `www/src/ui/*.js`, `www/css/ui.css`, `www/src/audio.js`. Tests (lab box only): `tests/e2e/ui-flow.mjs` (six months by tap), `tests/e2e/battle-flow.mjs` (a real battle by tap, plus months ended by script with and without the map's animation; fails if letters and battle are ever on screen together or the orders do not fit at 800x360).
 
 ## Look: the minister's desk (DESIGN.md §6)
 - Palette is defined at the top of `ui.css` (overrides `base.css`): bars deep lapis `#142a5c`/`#1f3a7a` with gold hairlines and ivory text; panels cream paper `#f5ecd6` with ink `#2b2118`, lapis titles and an illuminated band (`.illum`); confirm buttons are ink seals (`.seal`); «ماه بعد» is gold. Tones on paper: good `#2f7d4f`, warn `#a8670d`, bad `#9c3b30`; warnings are advice, never red screens.
@@ -21,7 +21,11 @@ Code: `www/src/ui/*.js`, `www/css/ui.css`, `www/src/audio.js`. Tests: `tests/e2e
 - Android back (`backbutton`) and Escape close the top layer; with nothing open, a confirm offers the menu.
 
 ## Flow at month end
-banner (≥1.4 s, input locked) → letters (minor lines grouped small; only-minor months just toast) → battles one by one («نقشهٔ نبرد») → decision → end screen. A battle can be put aside (chip); «ماه بعد» stays disabled with the reason until it is fought.
+banner (≥1.4 s, input locked) → letters (minor lines grouped small; only-minor months just toast) → battles one by one («نقشهٔ نبرد») → decision → end screen. Never two of these on screen at once: a battle never opens over the letters, months ended faster than they can be shown keep only their record (court «گزارش‌ها»), and a refused `endTurn` (battle pending) shows no month. A battle can be put aside (chip); «ماه بعد» stays disabled with the reason until it is fought.
+- Letters: title line (advisor glyph and name), one sentence, «بیشتر بخوان» in place, the remedy seal. After a remedy: an «انجام شد» stamp, or the reason under it. The stack is at most 46% of the width in landscape; play-time sheets (decision, forecast) at most 50%.
+
+## Battle sheet
+Right side, 46% of the width (bottom sheet in portrait). At 800x360 everything that decides a round fits without scrolling: two one-line forces (name, men by arm, morale bar), one status line (the scout; for 4.5 s after a round, that round), «عقب‌نشینی», the four orders as a 2x2 grid (label, outlook word, a few words on what the order beats), «به سردار بسپار» in the header. The sim's full order text: long-press an order, or «؟». Intro, full scout line and the round log are below.
 
 ## Coach
 Five steps (Tehran, bazaar, recruit, next month, move an army) plus an inline hint inside the first letters. Bubble ≤ 2 lines, placed beside its control, never over the bars, «ماه بعد» or its target; × skips a step; the whole coach is switched off in تنظیمات. Progress in `localStorage['amirkabir.coach.v1']`.

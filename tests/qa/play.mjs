@@ -31,6 +31,7 @@ const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, devi
 const page = await ctx.newPage();
 
 // ------------------------------------------------------------------ records
+const slowTaps = [];
 const LOG = [], issues = [], errors = [], months = [], audits = [], appSteps = [], battles = [], decisions = [], captures = [], tests = [];
 let curMonth = 0, phase = 'setup', totalTaps = 0, N = 0, ending = null, seed = null;
 const seen = new Set();
@@ -94,14 +95,20 @@ async function tap(loc, what, after = 330) {
       await wait(3200); cov = await coverInfo(loc);
     }
     if (cov && !cov.startsWith('n/a')) { await issue(what, cov); return false; }
-    await loc.tap({ timeout: 3500 });
+    try { await loc.tap({ timeout: 9000 }); }
+    catch (e1) {                                             // the box renders in software and is shared: one slow retry
+      const c2 = await coverInfo(loc);
+      if (c2) throw e1;
+      slowTaps.push({ month: curMonth, what, err: (e1.message || '').split('\n').slice(0, 4).join(' | ').slice(0, 300) });
+      await loc.tap({ timeout: 15000 });
+    }
     rec.taps++; totalTaps++;
     log('tap ' + what);
     await wait(after);
     return true;
   } catch (e) {
     const cov = await coverInfo(loc);
-    await issue(what, (e.message || '').split('\n')[0].slice(0, 200) + (cov ? ' | ' + cov : ''));
+    await issue(what, (e.message || '').split('\n').slice(0, 5).join(' | ').slice(0, 400) + (cov ? ' | ' + cov : ''));
     return false;
   }
 }
@@ -208,27 +215,70 @@ async function handleSheets() {
 }
 
 // ------------------------------------------------------------------ the map: tap a town's name
-async function tapMapCity(id) {
-  const fa = await cityFa(id);
+// Two-finger pinch and one-finger drag, as a player does when the town is not in view (CDP touch events).
+let cdp = null;
+async function touches(frames) {
+  if (!cdp) cdp = await ctx.newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: frames[0] });
+  for (const f of frames.slice(1)) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: f }); await wait(18); }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  rec.taps++; totalTaps++; rec.gestures = (rec.gestures || 0) + 1;
+  await wait(700);
+}
+async function freeArea() {
+  return ev(() => {
+    const W = innerWidth, H = innerHeight, q = s => document.querySelector(s);
+    let t = (q('.ui-top') || { getBoundingClientRect: () => ({ bottom: 50 }) }).getBoundingClientRect().bottom, b = (q('.ui-bottom') || { getBoundingClientRect: () => ({ top: H - 50 }) }).getBoundingClientRect().top, l = 0, r = W;
+    const P = [...document.querySelectorAll('.ui-panel, .ui-battle')].find(e => !e.hidden && e.getBoundingClientRect().width);
+    if (P) { const pr = P.getBoundingClientRect(); if (H > W) b = Math.min(b, pr.top); else r = Math.min(r, pr.left); }
+    return { x: (l + r) / 2, y: (t + b) / 2, w: r - l, h: b - t };
+  });
+}
+const pinchOut = (c, from = 160, to = 40) => touches(Array.from({ length: 9 }, (_, i) => { const d = from + (to - from) * i / 8; return [{ x: c.x - d / 2, y: c.y, id: 1 }, { x: c.x + d / 2, y: c.y, id: 2 }]; }));
+const drag = (x1, y1, x2, y2) => touches(Array.from({ length: 10 }, (_, i) => [{ x: x1 + (x2 - x1) * i / 9, y: y1 + (y2 - y1) * i / 9, id: 1 }]));
+async function labelAt(fa) {
   const lab = page.locator('#map-labels .ml.city:not(.off)', { hasText: fa }).first();
-  if (!(await lab.count())) return { ok: false, why: `the label «${fa}» is not shown on the map` };
-  const box = await lab.boundingBox();
-  if (!box) return { ok: false, why: 'label has no box' };
+  if (!(await lab.count())) return null;
+  const box = await lab.boundingBox(); if (!box) return null;
   const x = box.x + box.width / 2, y = box.y + box.height / 2;
-  if (x < 4 || y < 4 || x > VW - 4 || y > VH - 4) return { ok: false, why: `label «${fa}» is off screen at ${Math.round(x)},${Math.round(y)}` };
   const top = await ev(([x, y]) => { const e = document.elementFromPoint(x, y); return e ? (e.id || (typeof e.className === 'string' ? e.className : e.tagName)) : null; }, [x, y]);
-  if (top !== 'map') return { ok: false, why: `label «${fa}» at ${Math.round(x)},${Math.round(y)} is under ${top}` };
-  await page.touchscreen.tap(x, y);
+  return { x, y, top, on: x > 4 && y > 4 && x < VW - 4 && y < VH - 4 && top === 'map' };
+}
+async function tapMapCity(id, allowGestures = true) {
+  const fa = await cityFa(id);
+  let L = await labelAt(fa), tried = [];
+  for (let k = 0; allowGestures && k < 4 && !(L && L.on); k++) {
+    const c = await freeArea();
+    if (!L) { tried.push('pinch'); await pinchOut(c); }                       // not drawn: zoom out
+    else {                                                                   // under a panel or off screen: pull it into view
+      tried.push('drag');
+      const cl = (v, a, b) => Math.max(a, Math.min(b, v));
+      const sx = cl(L.x, c.x - c.w / 2 + 12, c.x + c.w / 2 - 12), sy = cl(L.y, c.y - c.h / 2 + 12, c.y + c.h / 2 - 12);
+      await drag(sx, sy, cl(sx + (c.x - L.x), c.x - c.w / 2 + 6, c.x + c.w / 2 - 6), cl(sy + (c.y - L.y), c.y - c.h / 2 + 6, c.y + c.h / 2 - 6));
+    }
+    L = await labelAt(fa);
+  }
+  if (tried.length) issues.push({ month: curMonth, phase, what: 'map-gestures', why: `to reach «${fa}» on the map: ${tried.join(', ')} -> ${L && L.on ? 'visible' : 'still not tappable'}`, shot: await shot('map-after-gestures-' + id) });
+  if (!L) return { ok: false, why: `the label «${fa}» is not shown on the map${tried.length ? ' (after ' + tried.join(', ') + ')' : ''}` };
+  if (!L.on) return { ok: false, why: `label «${fa}» at ${Math.round(L.x)},${Math.round(L.y)} is under ${L.top}` };
+  await page.touchscreen.tap(L.x, L.y);
   rec.taps++; totalTaps++;
-  log(`tap map label «${fa}» at ${Math.round(x)},${Math.round(y)}`);
+  log(`tap map label «${fa}» at ${Math.round(L.x)},${Math.round(L.y)}${tried.length ? ' after ' + tried.join(', ') : ''}`);
   await wait(450);
-  return { ok: true };
+  return { ok: true, gestures: tried.length };
+}
+// close-ups of one element (2x on the phone contexts) to judge Persian shaping and digits
+async function closeup(sel, name) {
+  const l = page.locator(sel + ':visible').first();
+  if (!(await l.count())) return;
+  N++; const f = `${OUT}/${PREFIX}${String(N).padStart(2, '0')}-zoom-${slug(name)}.png`;
+  try { await l.screenshot({ path: f, timeout: 3000 }); shots.push(f); log('shot ' + f); } catch (e) { log('closeup failed ' + e.message.split('\n')[0]); }
 }
 async function closePanel(why = '') {
   if (!(await vis('.ui-panel'))) return;
   const l = page.locator('.ui-panel button[aria-label="بستن"]:visible');
   const x = (await l.count()) ? l.first() : await btn('.ui-panel', /^$/, '.ui-panel .phead [data-a="close"]');
-  if (!(await tap(x, 'close panel ' + why))) await back('close panel');
+  if (!(await tap(x, 'close panel ' + why)) && await vis('.ui-panel')) await back('close panel');
 }
 
 // ------------------------------------------------------------------ an army move through the map
@@ -342,7 +392,7 @@ async function idleBuild() {
   if (!row) { log('badge shows ' + n + ' but the court lists no idle town'); await closePanel(); return; }
   const town = (await row.innerText()).split('\n')[0].trim();
   await tap(row, 'idle town ' + town);
-  if (!seen.has('gov-city')) { seen.add('gov-city'); await shot('city-panel-gov'); await audit('gov city panel'); }
+  if (!seen.has('gov-city')) { seen.add('gov-city'); await shot('city-panel-gov'); await audit('gov city panel'); await closeup('.ui-panel .brows', 'building-rows'); await closeup('.ui-panel .utiles', 'recruit-tiles'); }
   const b = page.locator('.ui-panel .brow button:visible:not([aria-disabled])', { hasText: /بساز|ارتقا/ }).first();
   if (await b.count()) {
     await mark();
@@ -388,7 +438,7 @@ async function handleLetters() {
   }));
   rec.letters = data.letters.length; rec.minors = data.minors.length; rec.letterTexts = data.letters.map(l => `[${l.tone}] ${l.text}`).concat(data.minors.map(m => '(minor) ' + m));
   await shot(`m${curMonth}-letters`);
-  if (!seen.has('letters')) { seen.add('letters'); await audit('first letters'); }
+  if (!seen.has('letters')) { seen.add('letters'); await audit('first letters'); await closeup('.ui-letters', 'letters'); }
   if (!seen.has('more') && data.letters.some(l => l.more)) {
     seen.add('more');
     if (await tap(await btn('.ui-letters', /بیشتر بخوان/, '.ui-letters [data-a="more"]'), 'بیشتر بخوان')) await shot(`m${curMonth}-letter-more`);
@@ -516,9 +566,16 @@ async function handleEnd() {
 }
 
 // everything that can follow ماه بعد: letters, battles, a decision, the end
+async function stray() {
+  if (await vis('.ui-sheet.confirm')) {
+    const t = await page.locator('.ui-sheet.confirm').first().innerText();
+    if (/بازگشت به منو/.test(t)) { log('a «back to menu?» question is open: answering «ادامهٔ بازی»'); await tap(await btn('.ui-sheet.confirm', /ادامهٔ بازی|ادامه بازی/, '.ui-sheet.confirm [data-a="close-sheet"]'), 'ادامهٔ بازی'); }
+  }
+}
 async function afterMonth() {
   for (let k = 0; k < 16; k++) {
     await wait(350);
+    await stray();
     if (await vis('.ui-letters')) { await handleLetters(); continue; }
     if (await vis('.ui-battle')) { await handleBattle(); continue; }
     if (await vis('.ui-sheet.decision')) { await handleDecision(); continue; }
@@ -671,8 +728,9 @@ async function campaign(maxMonths) {
     rec = { month: st.turn, date: st.date, gold: st.gold, grain: st.grain, trust: st.trust, taps: 0, did: [] };
     months.push(rec);
     phase = 'play';
-    if (m === 0) { await shot('game-start'); await audit('game start'); }
+    if (m === 0) { await shot('game-start'); await audit('game start'); await closeup('.ui-top', 'top-bar'); await closeup('.ui-obj', 'objective-chip'); }
     rec.avail = await available();
+    await stray();
     let coachMove = null;
     if (await vis('.ui-coach')) coachMove = await followCoach();
     if (MODE === 'main' && m === 1) { await settingsTest(); await explore(); }
@@ -710,7 +768,7 @@ async function campaign(maxMonths) {
 // ------------------------------------------------------------------ the two defeats (setup through window.app)
 async function defeat(kind) {
   phase = 'defeat-setup-' + kind;
-  const diff = kind === 'dismissed' ? 'hard' : 'normal';
+  const diff = kind === 'dismissed' ? 'hard' : 'easy';
   await page.goto(BASE + `index.html?new=${diff}&seed=${kind === 'dismissed' ? 3 : 5}`, { waitUntil: 'load' });
   await page.waitForFunction('window.app && window.app.booted && window.app.game', null, { timeout: 20000 });
   await wait(800);
@@ -802,7 +860,7 @@ try {
 }
 const bootErrors = await ev(() => (window.app && window.app.bootErrors) || []).catch(() => []);
 await browser.close();
-const summary = { mode: MODE, viewport: `${VW}x${VH}`, seed, fatal, ending, totalTaps, months, issues, errors, bootErrors, tests, battles, decisions, captures, appSteps, audits, shots };
+const summary = { mode: MODE, viewport: `${VW}x${VH}`, seed, fatal, ending, totalTaps, slowTaps, months, issues, errors, bootErrors, tests, battles, decisions, captures, appSteps, audits, shots };
 fs.writeFileSync(`${OUT}/${MODE}.json`, JSON.stringify(summary, null, 1));
 fs.writeFileSync(`${OUT}/${MODE}.log`, LOG.join('\n'));
 console.log(`\n== ${MODE}: months ${months.length}, ending ${ending && ending.result}, taps ${totalTaps}, issues ${issues.length}, errors ${errors.length}, tests ${tests.filter(t => !t.ok).length} failed of ${tests.length}, app steps ${appSteps.length}, fatal ${!!fatal}`);

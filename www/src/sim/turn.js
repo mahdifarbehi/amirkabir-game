@@ -10,7 +10,7 @@ import { activatePlans, planAI } from './ai.js';
 import { autoDecide, checkTriggers, decisionTick } from './events.js';
 import { victory, dismissed, timeout } from './endings.js';
 import { buildReports } from './advisor.js';
-import { openBattle, battleAt, engaged, pendingBattle, clearBattles } from './battle.js';
+import { openBattle, battleAt, engaged, pendingBattle, clearBattles, sallyOf } from './battle.js';
 import { fieldArmy } from './ai.js';
 import { newArmy } from './state.js';
 import { cname, faNum, menFa, bfa, ufa, forceFa, monthsFa, joinFa } from './text.js';
@@ -73,14 +73,13 @@ function arrive(s, ctx, a) {
         note(ctx, { who: 'sardar', tone: 'info', title: `محاصره ${cname(at)}`, prio: 65, cityId: at, armyId: a.id,
           text: `${a.name} ${cname(at)} را محاصره کرد.`,
           detail: `درون شهر ${forceFa(sumArmies(def))} است و انبارش ${monthsFa(st.stores)} آذوقه دارد. هواداری شورش ${faNum(st.support)} است؛ از ${faNum(TERMS_AT)} و کمتر، شهر امان‌نامه را می‌پذیرد.` });
-        // the reckoning at Mashhad: on every difficulty Salar's men come out once to break the siege before it starts
-        if (at === 'mashhad' && !s.flags.reckoning && def.length) {
-          s.flags.reckoning = s.turn;
-          openBattle(s, { at, kind: 'sortie', ours: armiesAt(s, at, 'gov'), theirs: def });
-        } else if (DIFF[s.difficulty].ai !== 'none' && !s.flags.firstSally && def.length && KHORASAN_SET.has(at)) {
-          // on «متعادل» and «دشوار» the first town we besiege sallies out once to test us
-          s.flags.firstSally = s.turn;
-          openBattle(s, { at, kind: 'sortie', ours: armiesAt(s, at, 'gov'), theirs: def });
+        // the reckoning at Mashhad (every difficulty), or the first Khorasan town testing us («متعادل», «دشوار»):
+        // one sally per siege, never a hopeless one (battle.js sallyOf)
+        const sally = sallyOf(s, at, armiesAt(s, at, 'gov'), 'arrive');
+        if (sally) {
+          s.flags[sally.why === 'reckoning' ? 'reckoning' : 'firstSally'] = s.turn;
+          st.siege.sallied = true;
+          openBattle(s, { at, kind: 'sortie', ours: armiesAt(s, at, 'gov'), theirs: sally.who });
         }
       } else if (battleAt(s, at)) openBattle(s, { at, kind: battleAt(s, at).kind, ours: [a], theirs: [] });
       return;
@@ -92,7 +91,7 @@ function arrive(s, ctx, a) {
   if (a.side !== 'rebel') return;
   const govHere = armiesAt(s, at, 'gov');
   if (govHere.length) {                       // a fight with our army: the player fights it
-    openBattle(s, { at, kind: st.owner === 'gov' ? 'defence' : 'field', ours: govHere, theirs: [a] });
+    openBattle(s, { at, kind: st.owner === 'gov' ? 'defence' : 'field', ours: govHere, theirs: [a], attacker: 'enemy' });
     return;
   }
   if (st.owner === 'gov') {
@@ -152,14 +151,13 @@ function sieges(s, ctx) {
     st.siege.months++;
     if (def.length) {
       // Salar's horse inside a besieged town ride out once (normal) or whenever it pays (hard); a strong garrison sorties
-      const fa = fieldArmy(s), key = 'faSortie_' + c.id;
-      const horse = fa && fa.at === c.id && d.ai !== 'none' && !s.flags[key] && !(d.ai === 'once' && s.ai.used);
-      if (horse) {
-        s.flags[key] = s.turn; if (d.ai === 'once') s.ai.used = true;
-        openBattle(s, { at: c.id, kind: 'sortie', ours: bes, theirs: [fa] });
+      const sally = sallyOf(s, c.id, bes, 'month');
+      if (sally) {
+        if (sally.why === 'horse') { s.flags['faSortie_' + c.id] = s.turn; if (d.ai === 'once') s.ai.used = true; }
+        st.siege.sallied = true;
+        openBattle(s, { at: c.id, kind: 'sortie', ours: bes, theirs: sally.who });
         continue;
       }
-      if (d.sortie && sumPower(s, def) > sumPower(s, bes) * d.sortie) { openBattle(s, { at: c.id, kind: 'sortie', ours: bes, theirs: def }); continue; }
     }
     const drop = supportDrop(s, c.id).total;     // as forecast at the start of the month
     st.stores = Math.max(0, st.stores - 1);
@@ -262,7 +260,7 @@ function attrition(s, ctx) {
       const n = loseMen(s, ctx, a, 0.08 * (s.reforms.vaccine ? 0.6 : 1), 'supply');
       if (n) s.flags['unsupLost_' + a.id] = (s.flags['unsupLost_' + a.id] || 0) + n;
     }
-    if (s.flags.coldMarch && isWinter(s.date.m) && ctx.moved && ctx.moved.has(a.id) && s.armies[a.id]) loseMen(s, ctx, a, 0.04, 'supply');
+    if (s.flags.coldMarch && isWinter(s.date.m) && ctx.moved && ctx.moved.has(a.id) && s.armies[a.id]) loseMen(s, ctx, a, 0.10, 'supply');
   }
 }
 

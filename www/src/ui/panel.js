@@ -333,7 +333,8 @@ function act(action, okText, sound = 'confirm') {
 }
 // Do one game action with its sound, words and follow-ups. Moves open the forecast first and reforms ask
 // for a seal first, so their cost and outcome are seen before anything is committed. done(ok) is called after.
-export function runAction(a, done = () => {}) {
+export function runAction(a, done = () => {}, quiet = false) {
+  const say = t => (quiet ? '' : t);   // quiet: the letter shows its own «انجام شد» stamp
   if (!a || !a.t) return;
   const s = st();
   // done(ok, reason): the letter shows an «انجام شد» stamp, or the reason it failed
@@ -343,30 +344,30 @@ export function runAction(a, done = () => {}) {
     case 'reform': {
       const R = arr(sim('reforms')).find(x => x && x.id === a.id) || (reformsData && reformsData[a.id]) || {};
       confirmSheet({ title: R.fa || 'فرمان اصلاح', text: `${R.effect ? R.effect + ' ' : ''}${R.price ? 'بها: ' + R.price + ' ' : ''}این فرمان یک بار صادر می‌شود و بازگشت ندارد.`, ok: 'مُهر کن',
-        onOk: () => { const r = act(a, 'فرمان صادر شد.', 'taken'); fin(r); } });
+        onOk: () => { const r = act(a, say('فرمان صادر شد.'), 'taken'); fin(r); } });
       return;
     }
     case 'build': {
       const B = D.BUILDINGS[a.b] || {};
-      const r = act(a, `ساخت ${B.fa || ''} در ${cityFa(a.city)} آغاز شد.`, 'build');
+      const r = act(a, say(`ساخت ${B.fa || ''} در ${cityFa(a.city)} آغاز شد.`), 'build');
       if (r && r.ok) { app.emit('city:focus', { city: a.city, b: a.b }); ctx.coachEvent('built'); }
       fin(r); return;
     }
     case 'recruit': {
       const U = D.UNITS[a.u] || {};
-      const r = act(a, `${n(U.batch)} ${U.short || ''} در ${cityFa(a.city)} گرفته می‌شوند؛ ماه بعد آماده‌اند.`, 'coins');
+      const r = act(a, say(`${n(U.batch)} ${U.short || ''} در ${cityFa(a.city)} گرفته می‌شوند؛ ماه بعد آماده‌اند.`), 'coins');
       if (r && r.ok) ctx.coachEvent('recruited');
       fin(r); return;
     }
     case 'siege': {
-      const label = { blockade: 'محاصره ادامه می‌یابد.', assault: 'یورش در پایان ماه انجام می‌شود.', terms: '' }[a.mode];
-      const r = act(a, label, a.mode === 'assault' ? 'drum' : 'confirm');
+      const label0 = { blockade: 'محاصره ادامه می‌یابد.', assault: 'یورش در پایان ماه انجام می‌شود.', terms: '' }[a.mode];
+      const r = act(a, say(label0), a.mode === 'assault' ? 'drum' : 'confirm');
       if (r && r.ok && a.mode === 'terms') sfx('taken');
       fin(r); return;
     }
-    case 'khan': { const r = act(a, 'خان بیعت کرد.', 'taken'); fin(r); return; }
-    case 'road': { const r = act(a, 'ساخت کاروانسرا و هموار کردن راه آغاز شد.', 'build'); fin(r); return; }
-    default: { const r = act(a, 'فرمان داده شد.'); fin(r); }
+    case 'khan': { const r = act(a, say('خان بیعت کرد.'), 'taken'); fin(r); return; }
+    case 'road': { const r = act(a, say('ساخت کاروانسرا و هموار کردن راه آغاز شد.'), 'build'); fin(r); return; }
+    default: { const r = act(a, say('فرمان داده شد.')); fin(r); }
   }
 }
 

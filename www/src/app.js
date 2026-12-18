@@ -56,6 +56,9 @@ export const app = {
   _report: null,
   endTurn() {
     if (!this.game || this.busy || this.game.state.over) return null;
+    // A pending battle must be fought first: the sim would refuse the month anyway.
+    const pb = this.game.pendingBattle && this.game.pendingBattle();
+    if (pb) { this.emit('toast', { text: 'نخست باید تکلیف ' + (pb.title || 'نبرد') + ' روشن شود.', tone: 'warn' }); return null; }
     this.endPick();
     this.busy = true;
     const report = this.game.endTurn();

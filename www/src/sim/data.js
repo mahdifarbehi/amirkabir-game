@@ -104,5 +104,5 @@ export const otherEnd = (r, id) => (r.a === id ? r.b : r.a);
 export const roadBetween = (a, b) => ROADS.find(r => (r.a === a && r.b === b) || (r.a === b && r.b === a)) || null;
 
 // Persian digits for every number the player sees.
-export const faNum = n => String(typeof n === 'number' ? Math.round(n) : n).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]).replace(/\B(?=(\d{3})+(?!\d))/g, '٬');
+export const faNum = n => String(typeof n === 'number' ? Math.round(n) : n).replace(/\B(?=(\d{3})+(?!\d))/g, '٬').replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
 export const faDigits = s => String(s).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);

@@ -6,9 +6,9 @@ import { CITIES, ROADS, KHANS, UNITS, BUILDINGS, FARM_SEASON, seasonOf, cityById
 // 'active' = the full Salar of DESIGN.md (relief, retake, regrowth). sortie: defenders sally out only when their
 // field power is this many times the besiegers' (null = never).
 export const DIFF = {
-  easy:   { fa: 'آرام',   gold: 1000, enemy: 0.8,  drift: 0,   driftFrom: 99, gift: 0.8,  giftRise: 0,    riders: 0.5,  support: -5, court: 320, maxTurns: 48, ai: 'none',   sortie: null, regen: 0 },
-  normal: { fa: 'متعادل', gold: 750,  enemy: 1.0,  drift: 1.0, driftFrom: 8,  gift: 1.0,  giftRise: 0.01, riders: 0.5,  support: 0,  court: 360, maxTurns: 36, ai: 'once',   sortie: 1.6,  regen: 0.5 },
-  hard:   { fa: 'دشوار',  gold: 550,  enemy: 1.2,  drift: 1.2, driftFrom: 6,  gift: 1.2,  giftRise: 0.025, riders: 0.25, support: 5,  court: 360, maxTurns: 36, ai: 'active', sortie: 1.15, regen: 1 },
+  easy:   { fa: 'آرام',   gold: 1000, enemy: 0.8,  drift: 0,   driftFrom: 99, gift: 0.8,  giftRise: 0,    riders: 0.5,  support: -5, court: 460, maxTurns: 48, ai: 'none',   sortie: null, regen: 0 },
+  normal: { fa: 'متعادل', gold: 750,  enemy: 1.0,  drift: 1.0, driftFrom: 8,  gift: 1.0,  giftRise: 0.01, riders: 0.5,  support: 0,  court: 500, maxTurns: 36, ai: 'once',   sortie: 1.6,  regen: 0.5 },
+  hard:   { fa: 'دشوار',  gold: 700,  enemy: 1.1,  drift: 1.2, driftFrom: 6,  gift: 1.2,  giftRise: 0.025, riders: 0.25, support: 5,  court: 500, maxTurns: 39, ai: 'active', sortie: 1.3,  regen: 1 },
 };
 export const TAX = { 1: 50, 2: 90, 3: 200 };          // tomans a month from each held town, by tier
 export const BAZAAR_RATE = 60;                         // per bazaar level x trade x tier factor
@@ -184,6 +184,14 @@ export const courtCost = s => DIFF[s.difficulty].court - (s.reforms.budget ? BUD
 export function unitCost(s, u) { return u === 'art' && s.reforms.arsenal ? Math.round(UNITS.art.cost * 0.6) : UNITS[u].cost; }
 export function buildCost(id, b, lvl) { return BUILDINGS[b].cost[lvl]; }
 
+// Caravanserais bring trade: an improved road adds this much a month to the bazaar at each end held by the
+// government that has a bazaar (shown in roadInfo).
+export const CARAVAN_TRADE = 15;
+export function roadTrade(s, id, ifImproved = false) {
+  const r = ROADS.find(x => x.id === id);
+  if (!r || (!s.roads[id].improved && !ifImproved)) return 0;
+  return [r.a, r.b].filter(n => s.cities[n].owner === 'gov' && s.cities[n].b.bazaar > 0).length * CARAVAN_TRADE;
+}
 export function econ(s, monthOverride) {
   const m = monthOverride || s.date.m, season = seasonOf(m);
   let tax = 0, bazaar = 0, farm = 0;
@@ -192,6 +200,7 @@ export function econ(s, monthOverride) {
     if (st.owner !== 'gov') continue;
     tax += TAX[c.tier]; bazaar += bazaarOut(c.id, st.b.bazaar); farm += farmOut(c.id, st.b.farm, season);
   }
+  for (const r of ROADS) bazaar += roadTrade(s, r.id);
   let pay = 0, eat = 0, soldiers = 0, guns = 0;
   for (const a of govArmies(s)) { pay += upkeepOf(a); soldiers += men(a); guns += a.art; if (a.supplied) eat += eatsOf(a); }
   const court = courtCost(s);

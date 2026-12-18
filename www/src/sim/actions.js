@@ -2,13 +2,13 @@
 import { BUILDINGS, UNITS, KHANS, cityById, roadById, roadsOf, otherEnd } from './data.js';
 import {
   maxLevel, govEnemyCity, findPath, etaTurns, buildCost, unitCost, roadWorkCost, bazaarOut, farmAvg, GRANARY_CAP,
-  REFORMS, DIFF, armiesAt, men, power, sumPower, khanSeatPower, TERMS_AT, wallMult, oddsOf, supplyAt, govArmies,
+  REFORMS, DIFF, armiesAt, enemyArmiesAt, men, power, sumPower, khanSeatPower, TERMS_AT, wallMult, oddsOf, supplyAt, govArmies,
 } from './rules.js';
 import { cname, faNum, goldFa, bfa, ufa, khanFa, monthsFa, ODDS_FA, menFa } from './text.js';
 import { newArmy } from './state.js';
 import { capture, khanSubmit, chronicle, addTrust } from './world.js';
 import { decide, decisionCan } from './events.js';
-import { battleCan, battleAct, engaged } from './battle.js';
+import { battleCan, battleAct, engaged, sallyOf } from './battle.js';
 
 const no = reason => ({ ok: false, reason });
 const short = (s, cost) => no(`خزانه ${faNum(cost - s.gold)} تومان کم دارد (${goldFa(cost)} لازم است).`);
@@ -29,17 +29,22 @@ export function khanGift(s, k) {
   const d = DIFF[s.difficulty], base = KHANS[k].gift * d.gift * (1 + d.giftRise * (s.turn - 1));
   return Math.max(100, Math.round((base - (s.flags['giftCut_' + k] || 0)) / 10) * 10);
 }
-// what a khan needs to see before he takes the gift
+// A town takes terms only from an army that could take it: besieging men at least 1.25 times the defenders' (1.1 on
+// «دشوار», where the garrisons are bigger).
+export const TERMS_RATIO = d => (d === 'hard' ? 1.1 : 1.25);
+export function termsNeed(s, id) {
+  const have = armiesAt(s, id, 'gov').reduce((t, a) => t + men(a), 0), def = enemyArmiesAt(s, id).reduce((t, a) => t + men(a), 0);
+  const need = Math.ceil(def * TERMS_RATIO(s.difficulty) / 50) * 50;
+  return { have, need, def, short: Math.max(0, need - have), ok: have >= need };
+}
+// what a khan needs to see before he takes the gift: a government army at least as strong as his horse at his
+// seat or next to it (a wavering khan: four fifths of that)
 export function khanNeed(s, k) {
   const kh = s.khans[k], seat = KHANS[k].seat;
   const nodes = [seat, ...roadsOf(seat).map(r => otherEnd(r, seat))];
-  if (kh.stance === 'wavering') {
-    const best = nodes.map(n => ({ n, m: armiesAt(s, n, 'gov').reduce((t, a) => t + men(a), 0) })).sort((a, b) => b.m - a.m)[0];
-    return { kind: 'men', need: 1000, have: best.m, at: best.n, nodes, ok: best.m >= 1000 };
-  }
-  const need = Math.round(khanSeatPower(s, k));
+  const need = Math.max(kh.stance === 'wavering' ? 500 : 800, Math.round(khanSeatPower(s, k) * (kh.stance === 'wavering' ? 0.8 : 1)));
   const best = nodes.map(n => ({ n, p: sumPower(s, armiesAt(s, n, 'gov')) })).sort((a, b) => b.p - a.p)[0];
-  return { kind: 'power', need, have: Math.round(best.p), at: best.n, nodes, ok: best.p >= need && best.p > 0 };
+  return { kind: 'power', need, have: Math.round(best.p), short: Math.max(0, need - Math.round(best.p)), at: best.n, nodes, ok: best.p >= need && best.p > 0 };
 }
 
 function checkers(s, a) {
@@ -102,7 +107,10 @@ function checkers(s, a) {
       if (!p) return no(`راهی به ${cname(a.to)} نیست.`);
       const turns = etaTurns(s, ar, p.path);
       const stop = p.blockedAt ? ` راه از ${cname(p.blockedAt)} می‌گذرد که در دست دشمن است؛ سپاه آنجا می‌ایستد و محاصره می‌کند.` : '';
-      return { ok: true, info: `${monthsFa(turns)} راه تا ${cname(a.to)}.${stop}`,
+      const tgt = p.blockedAt || a.to, bes = [ar, ...armiesAt(s, tgt, 'gov').filter(x => x.id !== ar.id)];
+      const sally = govEnemyCity(s, tgt) && (sallyOf(s, tgt, bes, 'arrive') || sallyOf(s, tgt, bes, 'month'));
+      const warn = sally ? ` پادگان بیرون می‌زند؛ بخت ما ${ODDS_FA[oddsOf(sumPower(s, bes) / Math.max(1, sumPower(s, sally.who)))]}.` : '';
+      return { ok: true, info: `${monthsFa(turns)} راه تا ${cname(a.to)}.${stop}${warn}`, sally: sally ? { why: sally.why } : undefined,
         run: () => { ar.dest = a.to; ar.path = p.path.slice(1); ar.prog = 0; } };
     }
     case 'split': {
@@ -151,6 +159,8 @@ function checkers(s, a) {
       }
       if (a.mode === 'terms') {
         if (st.support > TERMS_AT) return no(`هواداری شورش در ${cname(ar.at)} ${faNum(st.support)} است؛ امان‌نامه از ${faNum(TERMS_AT)} و کمتر پذیرفته می‌شود.`);
+        const tn = termsNeed(s, ar.at);
+        if (!tn.ok) return no(`شهر به سپاهی کوچک‌تر از پادگانش تسلیم نمی‌شود: درون ${cname(ar.at)} ${menFa(tn.def)} است و دست‌کم ${menFa(tn.need)} لازم است؛ ${menFa(tn.short)} کم داریم.`);
         const gift = termsGift(s, ar.at);
         if (s.gold < gift) return short(s, gift);
         return { ok: true, cost: { gold: gift }, info: `${cname(ar.at)} با ${goldFa(gift)} دروازه را می‌گشاید.`,
@@ -162,12 +172,11 @@ function checkers(s, a) {
       const kh = s.khans[a.khan];
       if (!kh) return no('چنین خانی نیست.');
       if (kh.stance === 'gov') return no(`${khanFa(a.khan)} پیش‌تر بیعت کرده است.`);
+      if (a.khan === 'bojnurd' && s.flags.jafarRefused) return no(`بیعت ${khanFa(a.khan)} را نپذیرفتیم؛ بجنورد اکنون تنها با محاصره گشوده می‌شود.`);
       const need = khanNeed(s, a.khan), gift = khanGift(s, a.khan), seat = KHANS[a.khan].seat;
       if (!need.ok) {
         const where = `${cname(seat)} یا ${need.nodes.slice(1).map(cname).join(' یا ')}`;
-        return no(need.kind === 'men'
-          ? `${khanFa(a.khan)} دودل است و تا سپاهی دست‌کم ${menFa(1000)} در ${where} نبیند پیشکش نمی‌گیرد.`
-          : `${khanFa(a.khan)} با سالار است. سپاهی به نیروی دست‌کم ${faNum(need.need)} باید در ${where} باشد؛ بهترین ما ${faNum(need.have)} است.`);
+        return no(`${khanFa(a.khan)} ${kh.stance === 'wavering' ? 'دودل است' : 'با سالار است'} و تا سپاهی به نیروی دست‌کم ${faNum(need.need)} در ${where} نبیند پیشکش نمی‌گیرد؛ بهترین ما ${faNum(need.have)} است و ${faNum(need.short)} کم دارد.`);
       }
       if (s.gold < gift) return short(s, gift);
       return { ok: true, cost: { gold: gift }, info: `${khanFa(a.khan)} با پیشکش ${goldFa(gift)} بیعت می‌کند و بخشی از سوارانش به ما می‌پیوندند.`,

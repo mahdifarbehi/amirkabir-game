@@ -4,7 +4,7 @@
 // the scout says what to expect (certain with enough cavalry, a guess without), and the only dice are the
 // small seeded luck of every battle (±10%) and which of his two habits the enemy follows.
 import { cityById } from './data.js';
-import { DIFF, men, wallMult, militiaOf, supplyAt, armiesAt } from './rules.js';
+import { DIFF, men, wallMult, militiaOf, supplyAt, armiesAt, enemyArmiesAt, sumPower } from './rules.js';
 import { rnd } from './rng.js';
 import { retreat, capture, loseCity, addTrust, chronicle, checkSieges, dropIfEmpty } from './world.js';
 import { cname, faNum, menFa } from './text.js';
@@ -13,13 +13,14 @@ export const ORDER_IDS = ['push', 'flank', 'guns', 'hold', 'withdraw', 'auto'];
 export const ORDER_FA = { push: 'پیشروی پیاده', flank: 'دور زدن با سواره', guns: 'آتش توپخانه', hold: 'سنگر گرفتن', withdraw: 'عقب‌نشینی', auto: 'به سردار بسپار' };
 const FIGHT = ['push', 'flank', 'guns', 'hold'];
 // how much each arm counts under each order
-const MULT = { push: { inf: 1.15, cav: 0.9, art: 0.9 }, flank: { inf: 0.7, cav: 1.6, art: 0.5 }, guns: { inf: 0.8, cav: 0.7, art: 2.5 }, hold: { inf: 0.7, cav: 0.7, art: 0.7 } };
+// (guns: the infantry stands by while the guns work, so a battery of 4 or more is what makes it pay)
+const MULT = { push: { inf: 1.15, cav: 0.9, art: 0.9 }, flank: { inf: 0.7, cav: 1.6, art: 0.5 }, guns: { inf: 0.5, cav: 0.5, art: 3 }, hold: { inf: 0.7, cav: 0.7, art: 0.7 } };
 // MATCH[a][b]: a's blows count this much when the other side plays b (the stated matchups)
 const MATCH = {
   push: { push: 1, flank: 0.85, guns: 1.25, hold: 0.85 },
-  flank: { push: 1.25, flank: 1, guns: 1.3, hold: 0.7 },
-  guns: { push: 1, flank: 0.75, guns: 1, hold: 1.35 },
-  hold: { push: 1.2, flank: 1.3, guns: 0.8, hold: 1 },
+  flank: { push: 1.4, flank: 1, guns: 1.3, hold: 0.7 },
+  guns: { push: 1, flank: 0.75, guns: 1, hold: 1.3 },
+  hold: { push: 0.95, flank: 1.3, guns: 0.8, hold: 1 },
 };
 const EXPECT_FA = { push: 'پیاده‌اش را پیش می‌آورد', flank: 'با سواره دور می‌زند', guns: 'توپ‌هایش را به کار می‌گیرد', hold: 'سنگر می‌گیرد' };
 const KIND_FA = { field: 'نبرد در میدان', assault: 'یورش به دیوار', sortie: 'بیرون‌زدن پادگان', defence: 'دفاع از شهر' };
@@ -43,10 +44,9 @@ function startMorale(s, b, gov, list) {
   return clampM(Math.max(30, m));
 }
 
-// The enemy's two habits: [usual, other]. A cornered force (morale under 30) always pushes.
+// The enemy's two habits: [usual, other]; he opens with them.
 function habit(s, b) {
   const T = sum(arms(s, b.theirs)), share = T.cav / Math.max(1, T.inf + T.cav);
-  if (b.morale.theirs < 30) return ['push', 'push'];
   switch (b.kind) {
     case 'assault': return ['hold', T.art >= 2 ? 'guns' : 'push'];            // a garrison holds its walls
     case 'defence': return ['push', T.art >= 2 ? 'guns' : 'push'];            // storming our walls
@@ -64,15 +64,26 @@ function okFor(s, b, gov, order) {
   if (order === 'withdraw' && gov && b.kind === 'defence' && b.round === 1) return 'در دور نخست دفاع، شهر را نمی‌شود رها کرد.';
   return null;
 }
-function rollNext(s, b) {
-  const [a, c] = habit(s, b);
-  let o = rnd(s) < 0.7 ? a : c;
-  if (okFor(s, b, false, o)) o = okFor(s, b, false, a) ? 'push' : a;
-  b.next = o;
+// After the first round the enemy reads the field, as any commander would: he presses (push) when our morale is
+// well below his, and digs in (hold) when his own is shaken. Otherwise he keeps to his habit.
+function mood(b) {
+  if (b.round > 1 && b.morale.ours < b.morale.theirs - 15) return 'press';
+  if (b.round > 1 && b.morale.theirs < 40) return 'shaken';
+  return null;
 }
+function rollNext(s, b) {
+  const [a, c] = habit(s, b), md = mood(b);
+  let o = md === 'press' ? 'push' : md === 'shaken' ? 'hold' : rnd(s) < 0.7 ? a : c;
+  if (okFor(s, b, false, o)) o = okFor(s, b, false, a) ? 'push' : a;
+  b.next = o; b.mood = md;
+}
+// what the sardar expects without seeing it: the same reading of morale, else the usual habit
+const guessOf = (s, b) => (b.mood === 'press' ? 'push' : b.mood === 'shaken' ? 'hold' : habit(s, b)[0]);
+// who attacked: holding gains him nothing
+const attackerGov = b => b.kind === 'assault' || (b.kind === 'field' && b.attacker !== 'enemy');
 
 // Open a battle (or join one already pending at this place). ours / theirs: army objects.
-export function openBattle(s, { at, kind, ours, theirs }) {
+export function openBattle(s, { at, kind, ours, theirs, attacker }) {
   if (!s.battleQueue) s.battleQueue = [];
   const stop = a => { a.dest = null; a.path = []; a.prog = 0; };
   ours.forEach(stop); theirs.forEach(stop);
@@ -86,7 +97,7 @@ export function openBattle(s, { at, kind, ours, theirs }) {
   const b = { id: 'b' + s.flags.battleN, at, kind, round: 1, maxRounds: 3, turn: s.turn,
     ours: ours.map(a => a.id), theirs: theirs.map(a => a.id), side: theirs[0].side,
     militia: kind === 'defence' ? militiaOf(s, at) : 0, walls: 1, morale: { ours: 0, theirs: 0 }, next: 'push', log: [],
-    start: { ours: sum(ours), theirs: sum(theirs) } };
+    start: { ours: sum(ours), theirs: sum(theirs) }, attacker: attacker || (kind === 'sortie' || kind === 'defence' ? 'enemy' : 'gov') };
   if (kind === 'assault') b.walls = wallMult(s, at, sum(ours).art);
   if (kind === 'defence') b.walls = wallMult(s, at, sum(theirs).art);
   b.morale = { ours: startMorale(s, b, true, ours), theirs: startMorale(s, b, false, theirs) };
@@ -109,8 +120,13 @@ function strength(s, b, gov, order, vs, luck = 1) {
 function exchange(s, b, ours, theirs, lo = 1, lt = 1) {
   const so = strength(s, b, true, ours, theirs, lo), st = strength(s, b, false, theirs, ours, lt);
   const r = so / Math.max(1, st);
-  const fT = Math.max(0.01, Math.min(0.3, 0.07 * Math.pow(r, 0.8))) * (theirs === 'hold' ? 0.5 : 1);
-  const fO = Math.max(0.01, Math.min(0.3, 0.07 * Math.pow(r, -0.8))) * (ours === 'hold' ? 0.5 : 1);
+  if (ours === 'hold' && theirs === 'hold') {
+    // both dig in: hardly a shot, and the side that came to attack loses heart
+    const g = attackerGov(b);
+    return { r, fO: 0.005, fT: 0.005, dO: g ? 6 : 1, dT: g ? 1 : 6, stand: true };
+  }
+  const fT = Math.max(0.01, Math.min(0.3, 0.07 * Math.pow(r, 0.8))) * (theirs === 'hold' ? 0.7 : 1);
+  const fO = Math.max(0.01, Math.min(0.3, 0.07 * Math.pow(r, -0.8))) * (ours === 'hold' ? 0.7 : 1);
   // the side that lost the larger share of its men lost the round: its morale takes a further knock
   return { r, fO, fT, dO: fO * 200 + (fO > fT * 1.2 ? 8 : 0), dT: fT * 200 + (fT > fO * 1.2 ? 8 : 0) };
 }
@@ -119,8 +135,9 @@ function exchange(s, b, ours, theirs, lo = 1, lt = 1) {
 function scoutOf(s, b) {
   const O = sum(arms(s, b.ours));
   const sure = O.cav >= 400 || O.cav >= 0.1 * (O.inf + O.cav);
-  const expect = sure ? b.next : habit(s, b)[0];
-  return { sure, expect, text: sure ? `دیده‌بانان سواره دیدند که دشمن ${EXPECT_FA[expect]}.` : `به گمان سردار دشمن ${EXPECT_FA[expect]}؛ سواره نداریم که مطمئن شویم.` };
+  const expect = sure ? b.next : guessOf(s, b);
+  const why = b.mood === 'press' ? ' (ما را لرزان می‌بیند)' : b.mood === 'shaken' ? ' (خودش لرزان است)' : '';
+  return { sure, expect, text: sure ? `دیده‌بانان سواره دیدند که دشمن ${EXPECT_FA[expect]}${why}.` : `به گمان سردار دشمن ${EXPECT_FA[expect]}${why}؛ سواره کافی نداریم که مطمئن شویم.` };
 }
 // Outlook against what the scout expects, relative to the best order we have: 'good' = among the best and not losing,
 // 'poor' = losing, or far worse than the best; so the words point at the order that fits this round.
@@ -134,12 +151,12 @@ function outlooks(s, b, expect) {
   out.withdraw = 'even';
   return out;
 }
-// The sardar's doctrine: an infantryman's. He plans against the enemy's usual habit (not this round's sighting),
-// weighs push, hold and guns and takes the best; he never sends the horse round. Sound, not always the best: a
-// player who reads the scout's sighting, and has cavalry to flank a push, does better.
+// The sardar's doctrine: he plans against what he expects without the scouts (the usual habit, or the enemy's
+// reading of morale), weighs every order he can give and takes the best. Sound, not always the best: a player who
+// reads the scout's sighting does better when the enemy breaks his habit.
 function recommendOf(s, b, expect) {
   let best = 'push', bestNet = -Infinity;
-  for (const o of ['push', 'hold', 'guns']) {
+  for (const o of ['push', 'hold', 'guns', 'flank']) {
     if (okFor(s, b, true, o)) continue;
     const x = exchange(s, b, o, expect), net = x.dT - x.dO;
     if (net > bestNet + 0.5) { best = o; bestNet = net; }
@@ -149,8 +166,8 @@ function recommendOf(s, b, expect) {
 const DESC = {
   push: 'پیاده‌ها یکپارچه پیش می‌روند؛ در برابر توپ کارساز است و در برابر دور زدن سواره ضعیف.',
   flank: 'سواره بیش از همیشه به حساب می‌آید؛ در برابر پیشروی و توپ کارساز است و در برابر سنگر ضعیف.',
-  guns: 'توپ دو برابر و نیم به حساب می‌آید و دیوار را می‌کوبد؛ در برابر سنگر، توپ کارساز است و در برابر سواره ضعیف.',
-  hold: 'تلفات ما نیم می‌شود اما ضربه ما کم است؛ در برابر دور زدن و پیشروی کارساز است.',
+  guns: 'پیاده می‌ایستد و هر توپ سه برابر به حساب می‌آید و دیوار را می‌کوبد؛ با چهار توپ و بیشتر در برابر سنگر کارساز است و در برابر سواره ضعیف.',
+  hold: 'تلفات ما کمتر می‌شود اما ضربه ما کم است؛ تنها در برابر دور زدن سواره کارساز است و دو سنگر در برابر هم دل مهاجم را می‌شکند.',
 };
 function withdrawDesc(b) {
   return { field: 'نبرد پایان می‌یابد و سپاه با تلفات کم به نزدیک‌ترین شهر خودی عقب می‌نشیند.',
@@ -164,7 +181,7 @@ export function pendingBattle(s) {
   const O = sum(arms(s, b.ours)), T = sum(arms(s, b.theirs)), sc = scoutOf(s, b);
   const ourName = (s.armies[b.ours[0]] || {}).name || 'سپاه ما', theirName = (s.armies[b.theirs[0]] || {}).name || 'دشمن';
   const est = n => (sc.sure ? n : Math.round(n / 100) * 100);
-  let rec = recommendOf(s, b, habit(s, b)[0]);
+  let rec = recommendOf(s, b, guessOf(s, b));
   if (okFor(s, b, true, rec)) rec = 'push';
   const look = outlooks(s, b, sc.expect);
   const orders = ORDER_IDS.map(id => {
@@ -213,7 +230,7 @@ function round(s, b, order) {
   b.morale.theirs = clampM(b.morale.theirs - x.dT);
   if (order === 'guns' && b.kind === 'assault') b.walls = Math.max(1, b.walls - 0.06 * sum(arms(s, b.ours)).art);
   if (theirs === 'guns' && b.kind === 'defence') b.walls = Math.max(1, b.walls - 0.06 * sum(arms(s, b.theirs)).art);
-  const text = x.r >= 1.25 ? `«${ORDER_FA[order]}» در برابر «${ORDER_FA[theirs]}» دشمن کارگر افتاد.`
+  const text = x.stand ? `هر دو سو سنگر گرفتند و جنگی درنگرفت؛ دل ${attackerGov(b) ? 'سپاه ما' : 'دشمن'} سست‌تر شد.` : x.r >= 1.25 ? `«${ORDER_FA[order]}» در برابر «${ORDER_FA[theirs]}» دشمن کارگر افتاد.`
     : x.r >= 0.8 ? `«${ORDER_FA[order]}» در برابر «${ORDER_FA[theirs]}» دشمن؛ دو سو هم‌وزن جنگیدند.`
       : `«${ORDER_FA[theirs]}» دشمن بر «${ORDER_FA[order]}» ما چیره شد.`;
   const entry = { round: b.round, ours: order, theirs, text, lossOurs, lossTheirs, moraleOurs: b.morale.ours, moraleTheirs: b.morale.theirs };
@@ -244,6 +261,35 @@ export function battleAct(s, ctx, order) {
   return out;
 }
 
+// Rout losses: the winner's horse rides down the fleeing (up to 40% of the winner's men in the saddle counts).
+function pursuit(s, winnerIds, decisive) {
+  const W = sum(arms(s, winnerIds)), share = Math.min(0.4, W.cav / Math.max(1, W.inf + W.cav));
+  return decisive ? 0.06 + 0.25 * share : 0.03 + 0.1 * share;
+}
+// Will the garrison come out? One sally per siege at most, and never a hopeless one (under half our strength).
+// phase 'arrive': the Mashhad reckoning (only the garrison on «آرام»), or the first Khorasan town testing us
+// («متعادل» and «دشوار»); phase 'month': Salar's horse inside (once on «متعادل»), or a garrison stronger than us.
+const KHORASAN_TOWNS = new Set(['jajarm', 'bojnurd', 'quchan', 'sabzevar', 'nishapur', 'torshiz', 'torbat']);
+export function sallyOf(s, town, bes, phase) {
+  const st = s.cities[town], d = DIFF[s.difficulty];
+  if ((st.siege && st.siege.sallied) || !bes.length) return null;
+  const def = enemyArmiesAt(s, town);
+  if (!def.length) return null;
+  const fa = def.find(a => a.field && a.side === 'rebel');
+  let who = null, why = null;
+  if (phase === 'arrive') {
+    if (town === 'mashhad' && !s.flags.reckoning) { who = d.ai === 'none' ? def.filter(a => !a.field) : def; why = 'reckoning'; }
+    else if (d.ai !== 'none' && !s.flags.firstSally && KHORASAN_TOWNS.has(town)) { who = def; why = 'first'; }
+  }
+  if (!who && phase !== 'arrive') {
+    if (fa && d.ai !== 'none' && !s.flags['faSortie_' + town] && !(d.ai === 'once' && s.ai.used)) { who = [fa]; why = 'horse'; }
+    else if (d.sortie && sumPower(s, def) > sumPower(s, bes, { supplied: true }) * d.sortie) { who = def; why = 'strong'; }
+  }
+  if (!who || !who.length) return null;
+  if (sumPower(s, who) < 0.5 * sumPower(s, bes, { supplied: true })) return null;
+  return { who, why };
+}
+
 function finish(s, ctx, b, how) {
   const at = b.at, ours = arms(s, b.ours), theirs = arms(s, b.theirs);
   const lostO = b.log.reduce((t, x) => t + x.lossOurs, 0), lostT = b.log.reduce((t, x) => t + x.lossTheirs, 0);
@@ -256,7 +302,7 @@ function finish(s, ctx, b, how) {
   const retreatTheirs = () => { for (const a of theirs) if (s.armies[a.id] && !a.garrison) retreat(s, ctx, a); };
   if (outcome === 'gov' || outcome === 'gov-soft') {
     winner = 'gov';
-    extraT = loseAll(s, b.theirs, outcome === 'gov' ? 0.1 : 0.04);
+    extraT = loseAll(s, b.theirs, pursuit(s, b.ours, outcome === 'gov'));
     if (outcome === 'gov') loseGuns(s, b.theirs, 0.5);
     s.stats.won = (s.stats.won || 0) + 1;
     if (b.kind === 'assault') {
@@ -272,7 +318,7 @@ function finish(s, ctx, b, how) {
     if (lostT + extraT >= 800) addTrust(s, 2);
   } else if (outcome === 'enemy' || outcome === 'enemy-soft') {
     winner = b.side;
-    extraO = loseAll(s, b.ours, outcome === 'enemy' ? 0.1 : 0.04);
+    extraO = loseAll(s, b.ours, pursuit(s, b.theirs, outcome === 'enemy'));
     s.stats.lost = (s.stats.lost || 0) + 1;
     retreatOurs();
     if (b.kind === 'defence' && s.cities[at].owner === 'gov') { loseCity(s, ctx, at, theirs.find(a => s.armies[a.id])); }
@@ -297,7 +343,8 @@ function finish(s, ctx, b, how) {
   for (const a of [...ours, ...theirs]) if (s.armies[a.id]) dropIfEmpty(s, a);
   s.stats.battles = (s.stats.battles || 0) + 1;
   if (winner === 'gov') s.stats.battlesWon = (s.stats.battlesWon || 0) + 1;
-  const detail = `ما ${menFa(lostO + extraO)} از دست دادیم و دشمن ${menFa(lostT + extraT)}.`;
+  const chase = winner === 'gov' && sum(ours).cav >= 200 ? ' سواره ما گریختگان را دنبال کرد.' : winner !== 'gov' && winner !== 'draw' && sum(theirs).cav >= 200 ? ' سواره دشمن گریختگان ما را دنبال کرد.' : '';
+  const detail = `ما ${menFa(lostO + extraO)} از دست دادیم و دشمن ${menFa(lostT + extraT)}.${chase}`;
   const tone = winner === 'gov' ? 'good' : winner === 'draw' ? 'info' : 'bad';
   ctx.notes.unshift({ who: 'sardar', tone, title: `نبرد ${cname(at)}`, text, detail, prio: 97, cityId: at });
   chronicle(s, 'sardar', `نبرد ${cname(at)}: ${text}`);

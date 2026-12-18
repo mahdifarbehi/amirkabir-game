@@ -171,7 +171,7 @@ function render() {
   const wf = wallsFa(b.walls);
   head.innerHTML = `<span class="picon">${ic('swords')}</span><span class="ptitle"><b>${esc(b.title || 'نقشهٔ نبرد')}</b>
     <small>${result ? esc(KIND_FA[b.kind] || '') : `دور ${n(Math.min(b.round || 1, rounds))} از ${n(rounds)} · ${esc(KIND_FA[b.kind] || '')}${wf ? ` · ${wf}` : ''}`}</small></span>
-    ${result ? '' : `<button type="button" class="help${help ? ' on' : ''}" data-a="help" aria-pressed="${help}" aria-label="شرح فرمان‌ها">؟</button>
+    ${result ? '' : `<button type="button" class="qhelp${help ? ' on' : ''}" data-a="help" aria-pressed="${help}" aria-label="شرح فرمان‌ها">؟</button>
       <button type="button" class="hbtn" data-order="auto"${auto.ok === false ? ` aria-disabled="true" data-why="${esc(auto.reason || 'اکنون ممکن نیست.')}"` : ''}>${ic('seal')}<span>به سردار بسپار</span></button>`}
     <button type="button" class="x" data-a="min" aria-label="کنار بگذار؛ نبرد می‌ماند">${ic('close')}</button>`;
   if (result) { const fresh = !body.querySelector('.bresult'); body.innerHTML = resultHtml(); if (fresh) body.scrollTop = 0; return; }
@@ -190,7 +190,7 @@ function render() {
   };
   const log = arr(b.log);
   const lines = withPrev(log, startMorale);
-  body.classList.toggle('help', help);
+  body.classList.toggle('helpon', help);
   body.innerHTML = `<div class="forces">${force(b.ours, 'gov', true)}${force(b.theirs, b.theirs && b.theirs.side, false)}</div>
     <div class="bstat">${statusHtml(b)}
       <button type="button" class="ghost tiny" data-order="withdraw"${dis(wd)}>${ic('back')}<span>عقب‌نشینی</span></button></div>

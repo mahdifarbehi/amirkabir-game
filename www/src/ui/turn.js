@@ -27,9 +27,9 @@ export function initTurn(game, c) {
   decChip.addEventListener('click', () => { sfx('open'); showDecision(); });
 }
 export const getHistory = () => history;
-export function resetTurn() { history.length = 0; hideLetters(true); decChip.hidden = true; closeSheet('decision', true); }
+export function resetTurn() { finishing = false; history.length = 0; hideLetters(true); decChip.hidden = true; closeSheet('decision', true); }
 
-let playAt = 0, playedFor = null, flow = 0;
+let playAt = 0, playedFor = null, flow = 0, finishing = false;
 // The sim refuses to end the month while a battle waits (or for another reason): no month, no banner.
 const refused = r => !!(r && (r.refused || r.ok === false));
 export function onTurnPlay(report) {
@@ -37,7 +37,7 @@ export function onTurnPlay(report) {
   playedFor = report;
   if (refused(report)) {
     if (report.reason) toast(report.reason, 'warn', 4200);
-    if (battlePending() && stack.hidden) openBattle(afterLetters);
+    if (battlePending() && stack.hidden && !finishing) openBattle(afterLetters);   // else the month's flow opens it
     return;
   }
   flow++;                                          // a newer month: older month-end steps still waiting are dropped
@@ -63,9 +63,11 @@ export function onTurnDone(report) {
   // the month's name stays up at least ~1.4 s, even when the map plays a short month
   const wait = Math.max(0, 1400 - (performance.now() - playAt));
   const me = flow;
+  finishing = true;
   if (wait > 30) setTimeout(() => finishDone(report, me), wait); else finishDone(report, me);
 }
 function finishDone(report, me) {
+  if (me === flow) finishing = false;
   if (me !== flow) {                               // months ended faster than they could be shown: keep the record only
     const reps = arr(report && report.reports);
     if (reps.length) history.unshift({ date: report.date, reports: reps });
@@ -134,9 +136,9 @@ function onStackClick(e) {
     const L = b.closest('.letter'); const i = L ? +L.dataset.i : -1;
     let x = null; try { x = JSON.parse(b.dataset.act); } catch (err) { x = null; }
     runAction(x, (ok, why) => {
-      if (i >= 0) { if (ok) { acted.add(i); failed.delete(i); sfx('confirm'); } else if (why) failed.set(i, why); }
+      if (i >= 0) { if (ok) { acted.add(i); failed.delete(i); } else if (why) failed.set(i, why); }
       if (!stack.hidden) drawLetters();
-    });
+    }, true);
     return;
   }
   if (a === 'goto') {
@@ -174,7 +176,7 @@ export function showDecision() {
   sheet({
     id: 'decision', cls: 'decision', html, closable: false,
     onBack: () => { if (!dec.final) later(); else showDecision(); },
-    onClick: (e, el, api) => {
+    onClick: (e, node, api) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.a === 'dmore') { sfx('page'); const p = el('span', 'detail', esc(dec.detail || '')); b.replaceWith(p); return; }
       if (b.dataset.opt) {

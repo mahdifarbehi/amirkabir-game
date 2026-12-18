@@ -164,12 +164,13 @@ export function showEnd() {
     ['اصلاحات', n(reforms)],
     ['خزانه', `${n(s.gold)} تومان`],
   ];
+  if (o.score != null && !arr(o.stats).length) stats.push(['امتیاز', n(o.score)]);
   // after victory the player may keep building in peace (sim: game.continuePeace(), when it exists)
   const peace = o.result === 'victory' && app.game && typeof app.game.continuePeace === 'function';
   const html = `<div class="illum"></div><div class="body end">
       <div class="medal big tone-${R.tone}">${ic(R.icon)}</div>
       <h1>${esc(o.title || R.title)}</h1>
-      ${o.rankFa || o.rank ? `<p class="rank">${esc(o.rankFa || o.rank)}</p>` : ''}
+      ${o.rankFa || o.rank ? `<p class="rank">${esc(o.rankFa || o.rank)}</p>` : ''}${o.rankText ? `<p class="epi">${esc(o.rankText)}</p>` : ''}
       ${(o.epilogue || o.text) ? arr([].concat(o.epilogue || o.text)).map(p => `<p class="epi">${esc(p)}</p>`).join('') : ''}
       <dl class="stats">${stats.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
       ${o.result === 'victory' ? prosperityHtml(true) : ''}

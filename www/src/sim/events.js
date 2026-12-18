@@ -33,11 +33,11 @@ export const DECISIONS = {
     title: 'برف در گردنه‌ها',
     text: () => 'برف راه‌های شرق را بسته است؛ قشلاق کنیم یا در برف برویم؟',
     detail: () => 'سپاهی که در برف راه برود سرما می‌خورد و نفر از دست می‌دهد. می‌توانیم تا بهار قشلاق کنیم یا با برف راه بپیماییم.',
-    trigger: s => s.date.m === 10 && govIn(s, EAST),
+    trigger: s => (s.date.m === 10 || s.date.m === 11) && govIn(s, EAST),
     options: [
       { id: 'camp', label: 'قشلاق تا بهار', effects: () => ['سپاه‌هایی که در محاصره نیستند تا فروردین حرکت نمی‌کنند', 'سرما کسی را نمی‌کشد'],
         apply: s => { s.flags.winterCamp = true; for (const a of govArmies(s)) if (!s.cities[a.at].siege) { a.dest = null; a.path = []; a.prog = 0; } } },
-      { id: 'march', label: 'پیمودن راه در برف', effects: () => ['سپاه‌های در حرکت هر ماه زمستان ۴٪ از مردانشان را از سرما از دست می‌دهند'],
+      { id: 'march', label: 'پیمودن راه در برف', effects: () => ['سپاه‌های در حرکت هر ماه زمستان ۱۰٪ از مردانشان را از سرما از دست می‌دهند'],
         apply: s => { s.flags.coldMarch = true; } },
     ],
   },
@@ -65,10 +65,13 @@ export const DECISIONS = {
       roadsOf('bojnurd').some(r => armiesAt(s, otherEnd(r, 'bojnurd'), 'gov').reduce((t, a) => t + men(a), 0) >= 2500)),
     options: [
       { id: 'accept', label: 'پذیرفتن بیعت', cost: 300,
-        effects: () => ['−۳۰۰ تومان', 'بجنورد و جاجرم به دولت می‌پیوندند', 'سواران شادلو به خانه برمی‌گردند و به ما نمی‌پیوندند', 'اعتماد شاه +۱ (بیعت خوشایند است، بخشش نه)'],
+        effects: () => ['−۳۰۰ تومان', 'بجنورد و جاجرم بی‌جنگ به دولت می‌پیوندند', 'سواران شادلو به خانه برمی‌گردند و به ما نمی‌پیوندند', 'اعتماد شاه −۲ (راهزنی که با سالار بود بخشیده می‌شود)'],
         apply: (s, ctx) => { s.gold -= 300; khanSubmit(s, ctx, 'bojnurd', 'event'); addTrust(s, -2); } },
-      { id: 'refuse', label: 'نپذیرفتن؛ باید شکست بخورد', effects: () => ['اعتماد شاه +۱', 'بجنورد و جاجرم با سالار می‌مانند'],
-        apply: s => { addTrust(s, 1); } },
+      { id: 'refuse', label: 'نپذیرفتن؛ باید شکست بخورد', effects: () => ['اعتماد شاه +۲', 'بجنورد و جاجرم با سالار می‌مانند و باید محاصره شوند', 'سواران شادلو برای همیشه می‌شکنند: نیمی از سوارانش پراکنده می‌شوند و دیگر پیشکش نمی‌پذیرد'],
+        apply: s => {
+          addTrust(s, 2); s.flags.jafarRefused = s.turn;
+          for (const a of armiesAt(s, 'bojnurd', 'khan')) { a.inf += Math.round(a.cav * 0.2); a.cav = Math.round(a.cav * 0.3); }
+        } },
     ],
   },
   offer: {
@@ -109,15 +112,14 @@ export const DECISIONS = {
     trigger: s => s.turn >= 8 && s.cities.mashhad.owner === 'rebel' && ['nishapur', 'torshiz', 'torbat'].some(id => s.cities[id].owner === 'gov'),
     options: [
       { id: 'accept', label: 'پذیرفتن و فرستادن توپ',
-        effects: s => [hasGuns(s) ? '۲ توپ از سپاه ما به هرات می‌رود' : '۳۰۰ تومان به جای توپ (توپ نداریم)', `۵۰۰ پیاده و ۵۰۰ سوار هراتی در ${cname(heratAt(s))}`, 'اعتماد شاه −۲'],
-        can: s => (hasGuns(s) || s.gold >= 300) ? null : `خزانه ${faNum(300 - s.gold)} تومان کم دارد.`,
+        effects: s => ['−۳۰۰ تومان (پیشکش و لقب)', `۵۰۰ پیاده و ۵۰۰ سوار هراتی در ${cname(heratAt(s))}`, 'اعتماد شاه −۳ (دربار به هرات بدگمان است)'],
+        cost: 300,
         apply: (s, ctx) => {
-          const g = govArmies(s).filter(a => a.art >= 2).sort((a, b) => b.art - a.art)[0];
-          if (g) g.art -= 2; else s.gold -= 300;
+          s.gold -= 300;
           const at = heratAt(s);
           let host = armiesAt(s, at, 'gov')[0];
           if (host) { host.inf += 500; host.cav += 500; } else host = newArmy(s, { side: 'gov', name: 'یاران هرات', at, inf: 500, cav: 500 });
-          addTrust(s, -2);
+          addTrust(s, -3);
           if (ctx) ctx.steps.push({ k: 'recruited', city: at, army: host.id, u: 'cav', n: 500 });
         } },
       { id: 'refuse', label: 'نپذیرفتن', effects: () => ['اعتماد شاه +۱'], apply: s => { addTrust(s, 1); } },
@@ -129,7 +131,7 @@ export const DECISIONS = {
     title: 'پیک از درون مشهد',
     text: () => 'یاران سالار در مشهد، در برابر پاداش، دروازه را می‌گشایند.',
     detail: () => 'پیکی پنهانی از مشهد رسیده است. کریمداد خان هزاره و اوراز خان سرخسی از سالار بریده‌اند و می‌گویند اگر پاداششان را بدهیم شبانه دروازه‌ای را می‌گشایند.',
-    trigger: s => s.cities.mashhad.owner === 'rebel' && !!s.cities.mashhad.siege && s.cities.mashhad.support <= 45,
+    trigger: s => s.cities.mashhad.owner === 'rebel' && !!s.cities.mashhad.siege && s.cities.mashhad.support <= 60,
     options: [
       { id: 'pay', label: 'وعده پاداش', cost: 400, effects: () => ['−۴۰۰ تومان', 'پایان همین ماه دروازه از درون گشوده می‌شود، اگر محاصره برپا بماند'],
         apply: s => { s.gold -= 400; s.flags.insiders = s.turn; } },
@@ -208,8 +210,9 @@ export function checkTriggers(s) {
   if (s.decision || s.over || s.flags.peace) return null;
   for (const id of DECISION_ORDER) {
     if (s.flags['ev_' + id]) continue;
+    if (s.flags.lastDecision && s.turn - s.flags.lastDecision < 2 && id !== 'arrears') continue;   // two months apart
     if (!DECISIONS[id].trigger(s)) continue;
-    s.flags['ev_' + id] = s.turn;
+    s.flags['ev_' + id] = s.turn; s.flags.lastDecision = s.turn;
     s.decision = { id, turn: s.turn };
     return pendingDecision(s);
   }

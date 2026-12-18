@@ -142,36 +142,53 @@ try {
     await shot('after');
   } else step('campaign over after the battle');
 
-  // ---- scripted months (as a lead or a test drives it): end the month and end it again at once ----
-  const again = await sim(() => {
-    const app = window.app; let g = app.game;
-    for (let m = 0; m < 30 && !g.state.over; m++) {
-      while (g.pendingBattle()) g.do({ t: 'battle', order: 'auto' });   // any battle already waiting is fought by script
-      let d; while ((d = g.pendingDecision())) { const opt = d.options.find(o => o.ok !== false) || d.options[0]; g.do({ t: 'decide', id: d.id, option: opt.id }); }
-      for (let k = 0; k < 6; k++) { const o = g.objective(); const x = (o.suggest || []).find(y => g.can(y.action).ok); if (!x) break; g.do(x.action); }
-      const snap = g.serialize(); g.endTurn();
-      if (g.pendingBattle()) { app.setGame(app.sim.loadGame(snap)); return { ok: true, turn: app.game.state.turn }; }
+  // ---- scripted months (as a lead or a test drives it): end the month three times at once, with and
+  // without the map's animation. The letters must come first, then the battle; never both on screen.
+  for (const anim of [true, false]) {
+    if (!anim) {
+      await page.goto(BASE + 'index.html?new=normal&seed=7&noanim', { waitUntil: 'load' });
+      await page.waitForFunction('window.app && window.app.booted && window.app.game', null, { timeout: 20000 });
+      await page.waitForTimeout(600);
+      await page.evaluate(() => {
+        window.__overlap = 0;
+        const up = sel => { const e = document.querySelector(sel); return !!(e && !e.hidden && e.getBoundingClientRect().width > 0); };
+        setInterval(() => { if (up('.ui-letters') && up('.ui-battle')) window.__overlap++; }, 40);
+      });
     }
-    return { ok: false };
-  });
-  if (again.ok) {
+    const again = await sim(() => {
+      const app = window.app; const g = app.game;
+      app.setSetting('coach', false);
+      for (let m = 0; m < 40 && !g.state.over; m++) {
+        while (g.pendingBattle()) g.do({ t: 'battle', order: 'auto' });   // any battle already waiting is fought by script
+        let d; while ((d = g.pendingDecision())) { const opt = d.options.find(o => o.ok !== false) || d.options[0]; g.do({ t: 'decide', id: d.id, option: opt.id }); }
+        for (let k = 0; k < 6; k++) { const o = g.objective(); const x = (o.suggest || []).find(y => g.can(y.action).ok); if (!x) break; g.do(x.action); }
+        const snap = g.serialize(); g.endTurn();
+        if (g.pendingBattle()) { app.setGame(app.sim.loadGame(snap)); return { ok: true, turn: app.game.state.turn }; }
+      }
+      return { ok: false };
+    });
+    const tag = anim ? 'animated' : 'noanim';
+    if (!again.ok) { step(`${tag}: no battle found for the scripted check`); continue; }
     await page.waitForTimeout(600);
     await page.evaluate(() => {
       const app = window.app, seq = window.__seq = [], t0 = performance.now(), T = () => Math.round(performance.now() - t0);
       app.on('turn:play', r => seq.push(`${T()} play${r && r.refused ? ' (refused)' : ''}`));
-      app.on('turn:done', r => seq.push(`${T()} done${r && r.refused ? ' (refused)' : ''}`));
       let last = '';
       const up = sel => { const e = document.querySelector(sel); return !!(e && !e.hidden); };
       const iv = setInterval(() => { const k = `letters ${up('.ui-letters') ? 'up' : '-'}, battle ${up('.ui-battle') ? 'up' : '-'}`; if (k !== last) { seq.push(`${T()} ${k}`); last = k; } if (T() > 5000) clearInterval(iv); }, 50);
       app.endTurn(); setTimeout(() => app.endTurn(), 30); setTimeout(() => app.endTurn(), 400);
     });
-    await page.waitForTimeout(3500);
-    step('scripted sequence: ' + (await page.evaluate(() => window.__seq.join(' | '))));
-    if (await visible('.ui-letters')) { await shot('scripted-letters'); await tap('.ui-letters [data-a="read"]', 'خواندم (scripted months)'); await page.waitForTimeout(500); }
-    if (!(await visible('.ui-battle'))) throw new Error('battle sheet did not open after scripted months');
-    await shot('scripted-battle');
-    step('scripted months: letters first, then the battle');
-  } else step('no second battle found for the scripted check');
+    await page.waitForTimeout(anim ? 4000 : 2500);
+    step(`${tag} sequence: ` + (await page.evaluate(() => window.__seq.join(' | '))));
+    if (await visible('.ui-letters')) {
+      await shot(`${tag}-letters`);
+      await tap('.ui-letters [data-a="read"]', 'خواندم'); await page.waitForTimeout(500);
+    }
+    if (!(await visible('.ui-battle'))) throw new Error(`${tag}: battle sheet did not open after scripted months`);
+    await shot(`${tag}-battle`);
+    const ov = await page.evaluate(() => window.__overlap || 0);
+    if (ov) throw new Error(`${tag}: letters and battle sheet were on screen together (${ov} samples)`);
+  }
   const overlap = await page.evaluate(() => window.__overlap || 0);
   if (overlap) throw new Error(`letters and battle sheet were on screen together (${overlap} samples)`);
 } catch (e) {

@@ -7,7 +7,7 @@ export const STATE_VERSION = 1;
 
 // bazaar, farm, granary, barracks at the start
 const START_B = {
-  tehran: [1, 1, 1, 1], semnan: [0, 1, 0, 0], damghan: [0, 1, 0, 0], shahrud: [0, 1, 0, 0], astarabad: [0, 2, 1, 0],
+  tehran: [1, 1, 1, 2], semnan: [0, 1, 0, 0], damghan: [0, 1, 0, 0], shahrud: [0, 1, 0, 0], astarabad: [0, 2, 1, 0],
   jajarm: [0, 1, 0, 0], bojnurd: [1, 1, 1, 1], quchan: [1, 1, 1, 0], sabzevar: [1, 1, 1, 0], nishapur: [1, 2, 1, 1],
   mashhad: [2, 1, 2, 2], torshiz: [0, 1, 0, 0], torbat: [1, 1, 0, 0],
 };
@@ -19,7 +19,7 @@ const START_HOLD = {
 };
 // Salar's and the khans' men at the start (normal difficulty; scaled by DIFF.enemy).
 const START_ARMIES = [
-  { side: 'gov', name: 'اردوی سلطان‌مراد میرزا', at: 'tehran', inf: 2500, cav: 0, art: 2 },
+  { side: 'gov', name: 'اردوی سلطان‌مراد میرزا', at: 'tehran', inf: 2500, cav: 400, art: 2 },
   { side: 'rebel', name: 'سواران سالار', at: 'nishapur', inf: 1000, cav: 2000, art: 0, field: true },
   { side: 'rebel', name: 'پادگان سبزوار', at: 'sabzevar', inf: 1500, cav: 0, art: 0, garrison: true },
   { side: 'rebel', name: 'پادگان نیشابور', at: 'nishapur', inf: 1200, cav: 200, art: 0, garrison: true },
