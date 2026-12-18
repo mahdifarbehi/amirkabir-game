@@ -1,7 +1,7 @@
 // The right-side contextual panel (a bottom sheet in portrait): navigation tabs and the selected place.
 import { app, el, esc, n, sn, sim, can, st, arr, cityFa, cityData, meter, monthsFa, btn, D, ADVISOR, SIDE_FA, ODDS_FA, ODDS_TONE, toneOf, dateFa, trustTone, BUILD_ORDER } from './util.js';
 import { ic } from './icons.js';
-import { govCity, enemyCity, khanCity, armyPanel, roadPanel, placeTitle, cityKind, banner, costLine, costOf, rowState, letterHtml, minorHtml, remedyBtn } from './place.js';
+import { govCity, enemyCity, khanCity, armyPanel, roadPanel, placeTitle, cityKind, banner, costLine, costOf, rowState, letterHtml, minorHtml, remedyBtn, payWarn } from './place.js';
 import { toast, sheet, closeSheet, confirmSheet, pushLayer, removeLayer } from './layers.js';
 import { idleCities, showObjective, objectiveCity } from './hud.js';
 import { battlePending, openBattle, battleOpen, minimizeBattle } from './battle.js';
@@ -139,17 +139,29 @@ function courtView() {
   const idleH = idle.length ? `<section class="sec"><h3>${ic('hourglass')} کارهای این ماه</h3>${idle.map(id => `<button type="button" class="rowbtn" data-a="sel" data-type="city" data-id="${esc(id)}">${ic('city')}<span><b>${esc(cityFa(id))}</b><small>ساختمانی در دست ساخت ندارد و خزانه بس است.</small></span>${ic('back', 'chev')}</button>`).join('')}</section>` : '';
   return tabs + objH + steps + pr + idleH + `<section class="sec"><h3>${ic('scroll')} نظر مشاوران</h3>${adv.length ? adv.map(letter).join('') : '<p class="empty">مشاوران فعلاً نگرانی تازه‌ای ندارند.</p>'}</section>`;
 }
-// ready one-tap actions toward the objective (sim: objective().suggest [{label, action, meanwhile?}]):
-// the main step's actions as full seals, «در این میان» works as two small tiles side by side
+// ready one-tap actions toward the objective (sim: objective().suggest [{label, action, meanwhile?, wait?}]):
+// the main step's actions as full seals, «در این میان» works as two small tiles side by side; items with no
+// action (or wait: true) are information lines with an hourglass; when nothing can be done now, it says
+// «ماه بعد» and points at the gold button
 const MEANWHILE = /^\s*در این میان\s*[:：]\s*/;
 export function suggestHtml(o, max = 3, head = true) {
-  const list = arr(o && o.suggest).filter(x => x && x.action).slice(0, max);
-  if (!list.length) return '';
+  const all = arr(o && o.suggest).filter(Boolean);
+  const acts = all.filter(x => x.action && !x.wait).slice(0, max);
+  const waits = all.filter(x => !x.action || x.wait).slice(0, 3);
   const side = x => x.meanwhile || MEANWHILE.test(x.label || '');
-  const main = list.filter(x => !side(x)), mean = list.filter(side);
+  const main = acts.filter(x => !side(x)), mean = acts.filter(side);
   const tile = x => remedyBtn(x.action, String(x.label || '').replace(MEANWHILE, ''), 'mw', 'در این میان');
-  return `<div class="suggest">${head ? `<h4>${ic('target')} همین حالا می‌شود</h4>` : ''}${main.map(x => remedyBtn(x.action, x.label)).join('')}
-    ${mean.length ? `<div class="mws">${mean.map(tile).join('')}</div>` : ''}</div>`;
+  const ready = acts.some(x => can(x.action).ok);
+  const next = !ready && o && o.id !== 'peace' ? `<button type="button" class="link nextline" data-a="point-next">${ic('next')}<span>کار این ماه انجام شده؛ «ماه بعد» را بزنید.</span></button>` : '';
+  if (!acts.length && !waits.length && !next) return '';
+  return `<div class="suggest">${head && acts.length ? `<h4>${ic('target')} همین حالا می‌شود</h4>` : ''}${main.map(x => remedyBtn(x.action, x.label)).join('')}
+    ${mean.length ? `<div class="mws">${mean.map(tile).join('')}</div>` : ''}
+    ${waits.map(x => `<p class="waitline">${ic('hourglass')}<span>${esc(x.label || x.text || '')}</span></p>`).join('')}${next}</div>`;
+}
+export function pointNext() {
+  const nx = document.querySelector('.ui-bottom .next'); if (!nx) return;
+  nx.classList.remove('point'); void nx.offsetWidth; nx.classList.add('point');
+  setTimeout(() => nx.classList.remove('point'), 3400);
 }
 // آبادانی: the realm's prosperity (sim: game.prosperity(); shown only when the sim offers it)
 export function prosperityHtml(big) {
@@ -220,7 +232,7 @@ function reformsView() {
       <p class="eff">${esc(r.effect || '')}</p>
       ${r.price ? `<p class="price">${ic('warn')}${esc(r.price)}</p>` : ''}
       ${r.note ? `<p class="mute">${esc(r.note)}${r.history === 'abstraction' ? ' (ساده‌سازی بازی)' : ''}</p>` : ''}
-      ${done ? '' : `${costLine(cost)}${btn(`${ic('seal')}<span>فرمان بده</span>`, `data-a="reform" data-id="${esc(r.id)}"`, 'seal small', chk.ok ? '' : (chk.reason || 'اکنون ممکن نیست.'))}${chk.ok ? '' : `<p class="why">${ic('info')}${esc(chk.reason || '')}</p>`}`}
+      ${done ? '' : `${costLine(cost)}${btn(`${ic('seal')}<span>فرمان بده</span>`, `data-a="reform" data-id="${esc(r.id)}"`, 'seal small', chk.ok ? '' : (chk.reason || 'اکنون ممکن نیست.'))}${chk.ok ? payWarn(chk) : `<p class="why">${ic('info')}${esc(chk.reason || '')}</p>`}`}
     </article>`;
   }).join('');
 }
@@ -393,6 +405,8 @@ function onClick(e) {
     }
     return;
   }
+  if (a === 'point-next') { sfx('tap'); pointNext(); return; }
+  if (a === 'do' && b.closest('.suggest')) ctx.coachEvent('suggest');
   switch (a) {
     case 'battle': sfx('open'); openBattle(); break;
     case 'alm-tab': almTab = d.t; sfx('page'); render(true); break;

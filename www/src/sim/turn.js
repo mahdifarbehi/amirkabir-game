@@ -79,6 +79,12 @@ function arrive(s, ctx, a) {
         if (sally) {
           s.flags[sally.why === 'reckoning' ? 'reckoning' : 'firstSally'] = s.turn;
           st.siege.sallied = true;
+          if (sally.ride) {                               // Salar's horse rides in to join the sally, announced
+            const from = sally.ride.at;
+            sally.ride.at = at; sally.ride.dest = null; sally.ride.path = []; sally.ride.prog = 0;
+            note(ctx, { who: 'sardar', tone: 'warn', title: 'سواران سالار تاختند', prio: 90, cityId: at,
+              text: `سواران سالار از ${cname(from)} به یاری ${cname(at)} تاختند.`, detail: 'پادگان با سواران سالار یکجا بیرون می‌زند؛ نبردی واقعی در پیش است.' });
+          }
           openBattle(s, { at, kind: 'sortie', ours: armiesAt(s, at, 'gov'), theirs: sally.who });
         }
       } else if (battleAt(s, at)) openBattle(s, { at, kind: battleAt(s, at).kind, ours: [a], theirs: [] });
@@ -149,6 +155,18 @@ function sieges(s, ctx) {
       continue;
     }
     st.siege.months++;
+    // Salar rides out once with his horse against the besiegers of Mashhad («متعادل», «دشوار»), announced a month ahead
+    if (c.id === 'mashhad' && d.ai !== 'none' && !s.flags.mashhadRide) {
+      const fa = fieldArmy(s);
+      if (fa && st.siege.months === 1) note(ctx, { who: 'sardar', tone: 'warn', title: 'سالار بیرون می‌تازد', prio: 88, cityId: 'mashhad',
+        text: 'سالار ماه بعد با سوارانش به اردوی ما می‌تازد.', detail: 'دیده‌بانان خبر آوردند که سالار سوارانش را گرد می‌آورد. نبردی در میدان در پیش است؛ در برابر سواره، سنگر گرفتن کارساز است.' });
+      if (fa && st.siege.months >= 2) {
+        s.flags.mashhadRide = s.turn;
+        fa.at = 'mashhad'; fa.dest = null; fa.path = []; fa.prog = 0;
+        openBattle(s, { at: 'mashhad', kind: 'field', ours: bes, theirs: [fa], attacker: 'enemy' });
+        continue;
+      }
+    }
     if (def.length) {
       // Salar's horse inside a besieged town ride out once (normal) or whenever it pays (hard); a strong garrison sorties
       const sally = sallyOf(s, c.id, bes, 'month');
@@ -201,7 +219,7 @@ function recruits(s, ctx) {
 function minorLine(ctx) {
   if (!ctx.minor.length) return;
   let shown = ctx.minor.length;
-  const line = n => `این ماه: ${ctx.minor.slice(0, n).join('؛ ')}${n < ctx.minor.length ? ' و…' : ''}.`;
+  const line = n => `${ctx.minor.slice(0, n).join('؛ ')}${n < ctx.minor.length ? ' و…' : ''}.`;
   while (shown > 1 && line(shown).length > 90) shown--;
   const n = { who: 'monshi', tone: 'info', minor: true, title: 'کارهای این ماه', text: line(shown), prio: 15 };
   if (shown < ctx.minor.length) n.detail = `${ctx.minor.join('؛ ')}.`;

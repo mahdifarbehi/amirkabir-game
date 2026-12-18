@@ -37,6 +37,9 @@ export function cityModel(id) {
 export const rowState = { open: '', about: '' };
 const shortText = t => String(t || '').split(/ \(|؛/)[0].trim();
 
+// a spend the sim allows but that leaves next month's pay short (can().payShort): said before the tap, in warn colour
+export const payWarn = chk => (chk && chk.ok && chk.payShort > 0
+  ? `<p class="paywarn">${ic('warn')}<span>پس از این خرج، مواجب ماه بعد ${n(chk.payShort)} تومان کم می‌آید.</span></p>` : '');
 function buildingCards(id, m) {
   const { s, c, d, info } = m;
   const maxL = d.tier === 1 ? 2 : 3;
@@ -88,7 +91,7 @@ function buildingCards(id, m) {
       <span class="bicon">${ic(b)}</span>
       <span class="bt"><b>${esc(B.fa)}</b>${pips(level, max)}${ic('back', 'tog')}</span>
       ${right}
-      <p class="meta">${meta}</p>${why}${more}</article>`;
+      <p class="meta">${meta}</p>${why}${building || level >= max ? '' : payWarn(chk)}${more}</article>`;
   }).join('');
 }
 
@@ -117,7 +120,7 @@ function recruitBlock(id, m) {
       <span class="un">${ic(u)}<b>${n(batch)} ${esc(U.short || U.fa)}</b></span>
       <span class="uc">${cost && cost.gold ? `${n(cost.gold)} تومان` : ''}</span>
       <small class="uu">ماهی ${ic('coins')}${n(up)} ${ic('wheat')}${n(eats)}</small>
-      ${why ? `<small class="ur">${ic('lock')}${esc(short)}</small>` : `<small class="ug">${ic('plus')}بگیر</small>`}
+      ${why ? `<small class="ur">${ic('lock')}${esc(short)}</small>` : chk.payShort > 0 ? `<small class="ur pay">${ic('warn')}مواجب ${n(chk.payShort)} کم</small>` : `<small class="ug">${ic('plus')}بگیر</small>`}
     </button>`;
   }).join('');
   const q = arr(c.queue);
@@ -174,7 +177,8 @@ export function remedyBtn(action, label, extra = '', kicker = '') {
   const g = chk.cost && (typeof chk.cost === 'number' ? chk.cost : chk.cost.gold);
   const cost = g && !/تومان/.test(text) ? ` · ${n(g)} تومان` : '';
   return btn(`${ic(action.t === 'move' ? 'move' : 'seal')}<span>${kicker ? `<small>${esc(kicker)}</small>` : ''}${esc(text)}${cost}</span>`,
-    `data-a="do" data-act="${esc(JSON.stringify(action))}"`, `seal small remedy${extra ? ' ' + extra : ''}`, chk.ok ? '' : (chk.reason || 'اکنون ممکن نیست.'));
+    `data-a="do" data-act="${esc(JSON.stringify(action))}"`, `seal small remedy${extra ? ' ' + extra : ''}`, chk.ok ? '' : (chk.reason || 'اکنون ممکن نیست.'))
+    + (extra === 'mw' ? '' : payWarn(chk));
 }
 
 function armiesHere(id) {
@@ -300,7 +304,7 @@ export function khanCity(id) {
     ${stance !== 'gov' ? `<section class="sec"><h3>${ic('scroll')} شرط بیعت</h3>
       <p>${esc(cond)}</p>
       ${costLine(gift)}
-      ${btn(`${ic('seal')}<span>پیشکش بفرست</span>`, `data-a="khan" data-khan="${esc(kid)}"`, 'seal', chk.ok ? '' : (chk.reason || 'اکنون ممکن نیست.'))}
+      ${btn(`${ic('seal')}<span>پیشکش بفرست</span>`, `data-a="khan" data-khan="${esc(kid)}"`, 'seal', chk.ok ? '' : (chk.reason || 'اکنون ممکن نیست.'))}${payWarn(chk)}
       ${chk.ok ? '<p class="ok">' + ic('check') + 'شرط فراهم است. خان بیعت می‌کند و سوارانش به ما می‌پیوندند.</p>' : `<p class="why">${ic('info')}${esc(chk.reason || '')}</p>`}
       <p class="mute">راه دیگر: محاصره، مانند هر شهر دیگر.</p>
     </section>` : ''}
@@ -374,7 +378,7 @@ export function roadPanel(id) {
     </dl>
     ${rs.improved || rs.work ? '' : `<section class="sec"><h3>${ic('road')} ${esc(ri.workFa || 'هموار کردن راه')}</h3><p class="eff">${esc(effect)}</p>
       ${costLine(cost, r.len)}
-      ${btn(`${ic('seal')}<span>هموار کن</span>`, `data-a="road" data-road="${esc(id)}"`, 'seal', chk.ok ? '' : (chk.reason || 'اکنون ممکن نیست.'))}
+      ${btn(`${ic('seal')}<span>هموار کن</span>`, `data-a="road" data-road="${esc(id)}"`, 'seal', chk.ok ? '' : (chk.reason || 'اکنون ممکن نیست.'))}${payWarn(chk)}
       ${chk.ok ? '' : `<p class="why">${ic('info')}${esc(chk.reason || '')}</p>`}</section>`}`;
 }
 

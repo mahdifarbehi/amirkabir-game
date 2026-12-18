@@ -200,7 +200,8 @@ function later() {
   if (!dec) return;
   decChip.innerHTML = `${ic('scroll')}<span>تصمیم در انتظار: ${esc(dec.title || '')}</span>`;
   decChip.hidden = false;
-  toast('اگر تا پایان ماه تصمیمی نگیری، راه کم‌خطرتر برگزیده می‌شود.', 'info', 4200);
+  toast('تصمیم می‌ماند؛ پیش از «ماه بعد» یکی را برگزینید.', 'info', 4200);
+  ctx.refreshHud();
 }
 export function refreshDecisionChip() {
   if (decChip.hidden) return;

@@ -4,21 +4,30 @@ import { app, el, esc, st, arr, can } from './util.js';
 import { ic } from './icons.js';
 import { sfx } from '../audio.js';
 
-const KEY = 'amirkabir.coach.v1';
+const KEY = 'amirkabir.coach.v2';
 let bubble, ctx, done = new Set(), startTurn = null, raf = 0, target = null;
 
 // Short words (two lines at most), each step anchored beside the control it names.
+const anyBuild = () => { const s = st(); return !!s && arr(s.cities).some(c => c.owner === 'gov' && c.build); };
+const anyQueue = () => { const s = st(); return !!s && arr(s.cities).some(c => arr(c.queue).length); };
+const objectiveAction = () => arr((app.game && app.game.objective && app.game.objective() || {}).suggest).some(x => x && x.action && can(x.action).ok);
+// The coach never names a purchase: what to do comes from the objective; the build and recruit steps
+// only show where the controls are and that every price and gain is shown before the order.
 const STEPS = [
   { id: 'select', text: 'از تهران آغاز کنیم: تهران را روی نقشه یا در «شهرها» بزنید.',
     anchor: ['.ui-panel .city-row[data-id="tehran"]', '[data-coach="nav-cities"]'],
     done: () => app.sel && app.sel.type === 'city' && app.sel.id === 'tehran' },
-  { id: 'build', text: 'بازار خزانه را پر می‌کند. مُهرِ کنار «بازار» را بزنید.',
-    anchor: ['[data-coach="build-bazaar"]', '[data-coach="nav-cities"]'],
-    done: () => { const c = st() && st().cities.tehran; return !!(c && c.build); } },
-  { id: 'recruit', text: 'یک دسته پیاده بگیرید؛ ماه بعد آماده‌اند.',
-    anchor: ['[data-coach="recruit-inf"]', '[data-coach="nav-cities"]'],
-    when: () => can({ t: 'recruit', city: 'tehran', u: 'inf' }).ok, skip: true,
-    done: () => { const c = st() && st().cities.tehran; return !!(c && arr(c.queue).length); } },
+  { id: 'objective', text: '«هدف کنونی» را بزنید و نخستین پیشنهادش را برگزینید.',
+    anchor: ['.ui-pop .suggest .remedy:not([aria-disabled])', '.ui-obj'],
+    when: objectiveAction, skip: true,
+    done: () => false },
+  { id: 'build', text: 'هر ساختمان بها و سودش را پیش از فرمان نشان می‌دهد.',
+    anchor: ['.ui-panel .brow', '[data-coach="nav-cities"]'],
+    done: anyBuild },
+  { id: 'recruit', text: 'سربازگیری اینجاست؛ بها و نگه‌داری هر دسته پیداست.',
+    anchor: ['.ui-panel .utiles'],
+    when: () => !!document.querySelector('.ui-panel .utiles'), skip: true,
+    done: anyQueue },
   { id: 'next', text: 'کار این ماه بس است. «ماه بعد» را بزنید.',
     anchor: ['[data-coach="next"]'],
     done: () => startTurn != null && st() && st().turn > startTurn },
@@ -50,10 +59,11 @@ export function initCoach(root, c) {
     update();
   });
   addEventListener('resize', schedule);
+  setInterval(() => { if (bubble && (!bubble.hidden || enabled())) schedule(); }, 700);   // popovers and panels come and go
 }
 export function coachGame() { const s = st(); startTurn = s ? s.turn : null; update(); }
 export function coachEvent(what) {
-  const map = { built: 'build', recruited: 'recruit', read: 'read', moved: 'move', turn: null };
+  const map = { built: 'build', recruited: 'recruit', read: 'read', moved: 'move', suggest: 'objective', turn: null };
   if (what === 'turn' && startTurn != null) { done.add('next'); }
   const id = map[what]; if (id) done.add(id);
   save(); schedule();
@@ -115,7 +125,8 @@ export function update() {
   const step = current();
   const sheetUp = [...document.querySelectorAll('.ui-sheetwrap')].some(w => !w.classList.contains('out'));
   const lettersUp = !!document.querySelector('.ui-letters:not([hidden]), .ui-battle:not([hidden])');
-  if (!step || sheetUp || lettersUp || document.querySelector('.ui-menu:not([hidden])')) { bubble.hidden = true; bubble.dataset.step = ''; return; }
+  const picking = !!document.querySelector('.ui-pickbar:not([hidden])');   // the map's town labels are the targets then
+  if (!step || sheetUp || lettersUp || picking || document.querySelector('.ui-menu:not([hidden])')) { bubble.hidden = true; bubble.dataset.step = ''; return; }
   const a = findAnchor(step);
   const i = STEPS.indexOf(step);
   if (bubble.dataset.step !== step.id) {
@@ -133,6 +144,8 @@ export function update() {
   const landscape = W > H;
   const chip = document.querySelector('.ui-obj:not([hidden])');
   const cr = chip ? chip.getBoundingClientRect() : null;
+  // the decision and battle chips stay tappable: the bubble never covers them
+  const chips = [...document.querySelectorAll('.ui-decchip:not([hidden]), .ui-battlechip:not([hidden]), .ui-cityback:not([hidden])')].map(c => c.getBoundingClientRect());
   const clampY = y => Math.max(Z.t, Math.min(Z.b - bh, y));
   const maxX = pr && landscape ? pr.left - bw - 10 : W - bw - 8;
   const clampX = x => Math.max(8, Math.min(Math.max(8, maxX), x));
@@ -142,21 +155,30 @@ export function update() {
     const r = a.getBoundingClientRect();
     const inPanel = !!a.closest('.ui-panel');
     const inBar = !!a.closest('.ui-bottom');
+    const pop = a.closest('.ui-pop');
     const cands = [];
-    if (inPanel && landscape && pr && pr.left > bw + 20) {
+    if (pop) {
+      // the popover sits above the bubble: put the bubble beside it, level with the button
+      const q = pop.getBoundingClientRect();
+      const y = clampY(r.top + r.height / 2 - bh / 2);
+      if (q.right + 12 + bw <= W - 4) cands.push({ k: 'side-r', x: q.right + 12, y, bar: true });
+      else cands.push({ k: 'above', x: clampX(q.left), y: Math.max(Z.t, q.top - bh - 10), bar: true });
+    } else if (inPanel && landscape && pr && pr.left > bw + 20) {
       cands.push({ k: 'side', x: pr.left - bw - 12, y: clampY(r.top + r.height / 2 - bh / 2) });
     } else if (inBar) {
       // hug the bottom bar right above the control, its edge in line with the control's (a corner, not the map's centre)
       const barTop = a.closest('.ui-bottom').getBoundingClientRect().top;
       const rtlX = r.right - bw;
       const x = Math.max(8, Math.min(W - bw - 8, rtlX < 8 ? r.left : rtlX));
-      cands.push({ k: 'above', x, y: barTop - bh - 9, bar: true });
+      let y = barTop - bh - 9;
+      for (const c of chips) if (meets(x, y, bw, bh, c)) y = Math.min(y, c.top - bh - 12);
+      cands.push({ k: 'above', x, y, bar: true });
     } else {
       const cx = clampX(r.left + r.width / 2 - bw / 2);
       cands.push({ k: 'below', x: cx, y: r.bottom + 10 }, { k: 'above', x: cx, y: r.top - bh - 10 },
         { k: 'side', x: r.left - bw - 12, y: clampY(r.top + r.height / 2 - bh / 2) }, { k: 'side-r', x: r.right + 12, y: clampY(r.top + r.height / 2 - bh / 2) });
     }
-    const fits = c => c.bar || (c.y >= Z.t - 0.5 && c.y + bh <= Z.b + 0.5 && c.x >= 4 && c.x + bw <= W - 4 && !meets(c.x, c.y, bw, bh, r)
+    const fits = c => c.bar || (!chips.some(k => meets(c.x, c.y, bw, bh, k)) && c.y >= Z.t - 0.5 && c.y + bh <= Z.b + 0.5 && c.x >= 4 && c.x + bw <= W - 4 && !meets(c.x, c.y, bw, bh, r)
       && !(pr && !inPanel && meets(c.x, c.y, bw, bh, pr)));
     pos = cands.find(c => fits(c) && !meets(c.x, c.y, bw, bh, cr)) || cands.find(fits) || { ...cands[0], y: clampY(cands[0].y) };
     if (pos.k === 'side' || pos.k === 'side-r') bubble.style.setProperty('--ay', Math.max(12, Math.min(bh - 12, r.top + r.height / 2 - pos.y)) + 'px');

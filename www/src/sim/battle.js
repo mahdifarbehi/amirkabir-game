@@ -3,8 +3,8 @@
 // round. Everything is stated: the matchup table is in each order's desc, the enemy follows a readable habit,
 // the scout says what to expect (certain with enough cavalry, a guess without), and the only dice are the
 // small seeded luck of every battle (±10%) and which of his two habits the enemy follows.
-import { cityById } from './data.js';
-import { DIFF, men, wallMult, militiaOf, supplyAt, armiesAt, enemyArmiesAt, sumPower } from './rules.js';
+import { cityById, roadBetween } from './data.js';
+import { DIFF, men, wallMult, militiaOf, supplyAt, armiesAt, enemyArmiesAt, sumPower, armyList } from './rules.js';
 import { rnd } from './rng.js';
 import { retreat, capture, loseCity, addTrust, chronicle, checkSieges, dropIfEmpty } from './world.js';
 import { cname, faNum, menFa } from './text.js';
@@ -276,10 +276,15 @@ export function sallyOf(s, town, bes, phase) {
   const def = enemyArmiesAt(s, town);
   if (!def.length) return null;
   const fa = def.find(a => a.field && a.side === 'rebel');
-  let who = null, why = null;
+  let who = null, why = null, ride = null;
   if (phase === 'arrive') {
     if (town === 'mashhad' && !s.flags.reckoning) { who = d.ai === 'none' ? def.filter(a => !a.field) : def; why = 'reckoning'; }
-    else if (d.ai !== 'none' && !s.flags.firstSally && KHORASAN_TOWNS.has(town)) { who = def; why = 'first'; }
+    else if (d.ai !== 'none' && !s.flags.firstSally && KHORASAN_TOWNS.has(town)) {
+      who = def; why = 'first';
+      // too few to come out alone: Salar's horse rides in from next door to make it a real fight (his one move on «متعادل»)
+      const horse = armyList(s).find(a => a.side === 'rebel' && a.field && a.at !== town && roadBetween(a.at, town));
+      if (horse && sumPower(s, def) < 0.5 * sumPower(s, bes, { supplied: true })) { who = [...def, horse]; ride = horse; }
+    }
   }
   if (!who && phase !== 'arrive') {
     if (fa && d.ai !== 'none' && !s.flags['faSortie_' + town] && !(d.ai === 'once' && s.ai.used)) { who = [fa]; why = 'horse'; }
@@ -287,7 +292,7 @@ export function sallyOf(s, town, bes, phase) {
   }
   if (!who || !who.length) return null;
   if (sumPower(s, who) < 0.5 * sumPower(s, bes, { supplied: true })) return null;
-  return { who, why };
+  return ride ? { who, why, ride } : { who, why };
 }
 
 function finish(s, ctx, b, how) {

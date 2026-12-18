@@ -55,37 +55,59 @@ camera distances. Entry: `www/src/view/index.js` (`initView(canvas)`), parts in 
   Antialiasing is decided once when the view starts (off if it starts on low) and is NOT changed by a
   later quality change; the renderer is not recreated.
 
-## Budgets measured (lab box, headless Chromium + SwiftShader, 1280x720, real game, seed 7, after round 2)
+## Round 3 additions
+- Adaptive quality (`index.js`, `adaptTick`): while a game runs, real frame time is averaged over 3 s
+  (the first 2 s after start, after a quality change or after a hitch longer than 0.4 s are ignored; the
+  loop does not run while the tab is hidden). Below 22 fps on `high` or `mid` it calls
+  `app.setSetting('quality', one level lower)` and emits the toast «کیفیت تصویر برای روانی بازی کم شد.»;
+  at most twice per session, never back up. On `low`, below 20 fps, the render scale drops to 0.75 once.
+  Skipped when `app.settings.autoQuality === false`, when the URL has `noadapt`, and when
+  `navigator.webdriver` is true (headless tests), unless the URL has `adapt=1` (used to test it).
+  Checked in the lab box with `adapt=1` on the software renderer: high -> mid -> low in about 12 s, two
+  steps, then no more; started on `low` at 12 fps the render scale went to 0.75.
+- Pick mode (QA S2): when a pick starts the camera steps back to show the army's town and every town
+  within 3 months (all reachable ones if none is that near) inside the free area, with room for labels
+  (75 px at the sides, 130 px above); reachable towns' labels are never hidden and have a 48 px target;
+  when the pick ends the camera returns, unless the player moved it. Pressing on the map in pick mode
+  previews the gold path to the town under the finger.
+- City view (QA S3): 0.62 of the normal town distance (may go below the usual minimum zoom) and 14
+  degrees lower. Selected road and path preview: deeper gold, about twice as wide, pulsing.
+- Building levels: bazaar 1 = short plain arcade, 2 = longer with saffron awnings, 3 = domed crossing and
+  caravanserai court; granary 1 / 3 / 5 beehive domes; barracks 1 = yard with tents, 2 = hall and flag
+  tower, 3 = gun park and stables; fields grow by a row and a column per level with a longer qanat.
+- Battles: assault, sortie and defence use the same open-ground rule as field battles (away from gates,
+  fields and the south gun line); an assault only picks a straight stretch of wall.
+
+## Budgets measured (lab box, headless Chromium + SwiftShader, 1280x720, real game, seed 7, after round 3)
 Draw calls / triangles of one frame, shadow pass included (`renderer.info`, peak of 6 frames with a forced
-shadow refresh). Steady frames without a shadow refresh are lower (mid theatre: 55 / 137k).
+shadow refresh).
 
 | view | low | mid | high |
 |---|---|---|---|
-| Tehran close-up (start of game) | 27 / 55k | 29 / 74k | 48 / 115k |
-| city view of Tehran | 30 / 60k | 32 / 79k | 51 / 120k |
-| mid zoom (d = 150) | 33 / 70k | 39 / 111k | 60 / 160k |
-| whole theatre (d = 640) | 53 / 113k | 67 / 173k | 92 / 231k |
+| Tehran close-up (start of game) | 28 / 56k | 30 / 75k | 50 / 116k |
+| city view of Tehran | 30 / 56k | 32 / 75k | 52 / 116k |
+| mid zoom (d = 150) | 34 / 70k | 40 / 111k | 62 / 160k |
+| whole theatre (d = 640) | 54 / 113k | 68 / 174k | 94 / 232k |
 
-A staged battle measured 33 / 71k at mid before round 2 (steady frame); not re-measured after.
-Frame rate was only seen on the software renderer (7-40 fps there); it has NOT been measured on a phone.
+Frame rate was only seen on the software renderer (4-40 fps there); it has NOT been measured on a phone.
 
 ## Known issues
-- No real-device run yet: fps, touch feel and pinch are untested on Android hardware.
-- Antialiasing does not follow a runtime quality change (see above).
-- High quality at whole-theatre zoom is over the mid budget (92 calls, 231k triangles) on frames that
+- No real-device run yet: fps, touch feel, pinch and the adaptive quality thresholds are untested on
+  Android hardware.
+- Antialiasing does not follow a quality change (set once at start; the renderer is not recreated).
+- High quality at whole-theatre zoom is over the mid budget (94 calls, 232k triangles) on frames that
   refresh the shadow map (every 6th frame).
-- The Alborz snow line is not visible behind Tehran at the close view: the range is too near and tall for
-  the frame at a 30 degree pitch; only its foot slopes show along the top.
-- Building levels differ by size and parts (bays, domes, tents, plots) and by the pips on the standards;
-  no extra work was done on this in round 2. For tier 1 towns bazaar level 2 and 3 have the same number of
-  bays (level 3 adds the domed crossing and a caravanserai court).
+- In pick mode on a phone the northernmost label (Bojnurd) can sit partly under the ui's own pick banner,
+  because that banner is not part of the insets the view is given; the town under it stays tappable.
+- In tier 1 towns the level 3 caravanserai court of the bazaar overlaps the nearest house cluster.
+- The Alborz snow line is not in frame behind Tehran at the close view (dropped, as agreed); it shows in
+  the menu drift and at mid zoom.
 - The camel string and gate walkers pass through a field army standing before the south gate.
-- Assault, sortie and defence are still staged before the south gate, among the siege guns.
-- With touch there is no hover, so the gold path preview in pick mode shows only with a mouse.
 - Garrison size chips select the army; a tap on the town itself selects the town.
-- Cloud shadows are very faint (3 small ones at mid/high, none at low).
 - One "404 (File not found)" console line appears on some page loads; its source was not found (not a file
   of the view).
+- Nothing under `www/dev/` is imported by the game (`grep` for `dev/` in `www/index.html` and `www/src`
+  finds nothing); the folder can be left out of a release.
 
 ## Dev helpers (not shipped paths)
 `www/dev/map.html` (+ `map-dev.js`): the view alone, `?fake=1[&rich=1][&siege=1][&quality=low|mid|high]`.

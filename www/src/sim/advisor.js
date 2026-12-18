@@ -20,7 +20,8 @@ const ARMY_GOAL_N = 5000;   // «دشوار»: 4,000, as tuned in round 3
 const armyGoal = s => (s.difficulty === 'hard' ? 4000 : ARMY_GOAL_N);
 const TREASURY_GOAL = 250;               // the budget reform alone gives about +157: it takes a bazaar too
 export const mainArmy = s => govArmies(s).sort((a, b) => men(b) - men(a) || (a.id < b.id ? -1 : 1))[0] || null;
-const ok = (s, action) => !!action && can(s, action).ok;
+// a step the advisor may offer: allowed, and not one that leaves next month's pay short
+const ok = (s, action) => { if (!action) return false; const c = can(s, action); return c.ok && !c.payShort; };
 const building = (s, b) => CITIES.filter(c => s.cities[c.id].owner === 'gov' && s.cities[c.id].build && s.cities[c.id].build.b === b).map(c => c.id);
 const totalEat = s => govArmies(s).reduce((t, a) => t + eatsOf(a), 0);
 const totalMen = s => govArmies(s).reduce((t, a) => t + men(a), 0);
@@ -41,7 +42,7 @@ function pending(s, mod) {
 // Grain month by month with the real seasons. runOut = the month (1 = this month's end) the stores go below zero.
 export function grainRun(s, mod = {}, horizon = 6) {
   const e = econ(s), eat = e.grainOut + queuedEat(s) + (mod.eat || 0), pend = pending(s, mod);
-  let g = s.grain, m = s.date.m, capped = false;
+  let g = s.grain, m = s.date.m, capped = false, low = Infinity, lowAt = 0;
   for (let k = 1; k <= horizon; k++) {
     let prod = 0, cap = e.grainCap;
     for (const c of CITIES) {
@@ -52,11 +53,12 @@ export function grainRun(s, mod = {}, horizon = 6) {
       cap += up.filter(p => p.b === 'granary').length * GRANARY_CAP;
     }
     g += prod - eat;
-    if (g < 0) return { runOut: k, capped, eat };
+    if (g < 0) return { runOut: k, capped, eat, low: g, lowAt: k };
+    if (g < low) { low = g; lowAt = k; }
     if (g > cap) { g = cap; capped = true; }
     m = (m % 12) + 1;
   }
-  return { runOut: 0, capped, eat };
+  return { runOut: 0, capped, eat, low, lowAt };
 }
 // Gold month by month. runOut = the month whose pay cannot be met in full.
 export function goldRun(s, mod = {}, horizon = 6) {
@@ -147,7 +149,9 @@ export function recruitOk(s, city, u = 'inf') {
   if (!ok(s, { t: 'recruit', city, u })) return false;
   if (goldRun(s, { cost, pay: upkeepOf(a) }, 10).runOut) return false;
   if (s.gold - cost < 100) return false;
-  return !grainRun(s, { eat: eatsOf(a) }, 6).runOut;
+  // keep a month of rations in hand at the leanest point (the end of winter), not just above zero
+  const rr = grainRun(s, { eat: eatsOf(a) }, 6);
+  return !rr.runOut && rr.low >= rr.eat;
 }
 
 // What the treasury should keep back for the campaign: terms and khans' gifts cost gold.
@@ -480,7 +484,7 @@ export function objective(s) {
     progress: chain.progress, done: chain.done, suggest: [{ label: u.fix.label, action: u.fix.action }], cityId: u.cityId || chain.cityId };
   for (const x of chain.suggest) {
     if (out.suggest.length >= 3) break;
-    if (x.action.t === 'recruit' || JSON.stringify(x.action) === JSON.stringify(u.fix.action)) continue;
+    if (!x.action || x.action.t === 'recruit' || JSON.stringify(x.action) === JSON.stringify(u.fix.action)) continue;
     out.suggest.push(x);
   }
   return out;
@@ -532,19 +536,44 @@ function marchOn(s, out, main, town, label, sug) {
   reinforce(s, main, sug);
 }
 
+// Something the main step wants that cannot be tapped now: a march already under way, or a spend the treasury
+// cannot carry yet (with the exact gap and when it closes). null when the action can simply be offered or refused.
+const NOTHING = { label: 'این ماه کاری نیست؛ ماه بعد را بزنید', action: null, wait: true };
+function waitItem(s, label, action) {
+  const a = action.army && s.armies[action.army];
+  if (action.t === 'move' && a && a.dest === action.to) {
+    let eta = 1;
+    try { eta = Math.max(1, etaTurns(s, a, [a.at, ...(a.path || [])], a.prog || 0)); } catch (e) { eta = 1; }
+    return { label: `${a.name} در راه ${cname(action.to)} است؛ ${monthsFa(eta)} دیگر می‌رسد`, action: null, wait: true };
+  }
+  const c = can(s, action);
+  const gap = c.ok ? c.payShort : c.gold;
+  if (!gap) return null;
+  const net = econ(s).goldNet, m = net > 0 ? Math.ceil(gap / net) : 0;
+  const when = net <= 0 ? 'با درآمد کنونی نمی‌رسد' : m <= 1 ? 'ماه بعد می‌شود' : `حدود ${monthsFa(m)} دیگر می‌شود`;
+  return { label: `${label}: ${goldFa(gap)} کم است؛ ${when}`, action: null, wait: true };
+}
+
 function chainObjective(s) {
   if (s.flags.peace) {
     const p = prosperityOf(s);
     const out = { id: 'peace', title: TITLES.peace, why: 'جنگ پایان یافته است. هر بازار و انبار و کاروانسرا و هر اصلاح، کشور را آبادتر می‌کند.',
       blockers: [`آبادانی: ${p.label} (${faNum(p.score)} از ${faNum(100)}).`], progress: p.score / 100, done: [...stepsOf(s)], suggest: [], cityId: 'tehran' };
     out.suggest = meanwhile(s, 'peace', 3).map(x => ({ label: x.label.replace('در این میان: ', ''), action: x.action }));
+    if (!out.suggest.length) out.suggest.push(NOTHING);
     return out;
   }
   const done = stepsOf(s).filter(id => (s.flags.objDone || []).includes(id) || stepDone(s, id));
   const id = stepsOf(s).find(x => !done.includes(x)) || 'mashhad';
   const e = econ(s), army = totalMen(s), main = mainArmy(s);
   const out = { id, title: TITLES[id], why: '', blockers: [], progress: 0, done, suggest: [] };
-  const sug = (label, action) => { if (ok(s, action) && !out.suggest.some(x => JSON.stringify(x.action) === JSON.stringify(action))) out.suggest.push({ label, action }); };
+  const waits = [];
+  const sug = (label, action) => {
+    if (out.suggest.some(x => JSON.stringify(x.action) === JSON.stringify(action))) return;
+    const w = waitItem(s, label, action);
+    if (w) { if (!waits.some(x => x.label === w.label)) waits.push(w); return; }
+    if (ok(s, action)) out.suggest.push({ label, action });
+  };
   switch (id) {
     case 'treasury': {
       out.why = 'بی‌پول نه سرباز می‌شود گرفت نه انبار ساخت. هر ۵۰۰ سرباز پیاده ماهی ۲۰ تومان مواجب می‌خواهد؛ پیش از سپاه، درآمدی پایدار لازم است.';
@@ -586,10 +615,10 @@ function chainObjective(s) {
       for (const c of fits) sug(`۵۰۰ پیاده در ${c.fa} (${goldFa(unitCost(s, 'inf'))})`, { t: 'recruit', city: c.id, u: 'inf' });
       if (!fits.length && bar.some(c => ok(s, { t: 'recruit', city: c.id, u: 'inf' }))) {
         // what stops one more batch: name it and offer its fix
-        const probe = { inf: UNITS.inf.batch, cav: 0, art: 0 };
-        if (grainRun(s, { eat: eatsOf(probe) }).runOut) {
-          out.blockers.push('انبارها سپاه بزرگ‌تری را تا پایان زمستان سیر نمی‌کنند؛ نخست انبار یا کشتزار.');
-          const f = grainFix(s, grainRun(s, { eat: eatsOf(probe) }).runOut) || bestGranary(s);
+        const probe = { inf: UNITS.inf.batch, cav: 0, art: 0 }, pr = grainRun(s, { eat: eatsOf(probe) });
+        if (pr.runOut || pr.low < pr.eat) {
+          out.blockers.push('انبار تا بهار نمی‌کشد: با دسته‌ای دیگر، پایان زمستان کمتر از یک ماه جیره می‌ماند؛ نخست انبار یا کشتزار.');
+          const f = grainFix(s, pr.runOut || pr.lowAt) || bestGranary(s);
           if (f) sug(f.label || f.text, f.action);
         } else {
           out.blockers.push('خزانه مواجب دسته‌ای دیگر را دیرزمانی برنمی‌تابد؛ نخست درآمد بیشتر.');
@@ -670,9 +699,12 @@ function chainObjective(s) {
       break;
     }
   }
-  // the main step, then up to two affordable things to build «در این میان» (2-4 good actions most months)
+  // the main step, then up to two affordable things to build «در این میان» (2-4 good actions most months), then what
+  // the main step waits for (not tappable: action null, wait true), so the list is never empty
   out.suggest = out.suggest.slice(0, 2);
   out.suggest.push(...meanwhile(s, id, 2).filter(x => !out.suggest.some(y => JSON.stringify(y.action) === JSON.stringify(x.action))));
+  out.suggest.push(...waits.slice(0, 2));
+  if (!out.suggest.length) out.suggest.push(NOTHING);
   out.cityId = { treasury: 'tehran', army: 'tehran', grain: 'shahrud', shahrud: 'shahrud', khorasan: 'sabzevar', isolate: 'mashhad', mashhad: 'mashhad' }[id];
   return out;
 }
@@ -710,7 +742,7 @@ export function buildReports(s, ctx) {
     s.seen[id] = -s.turn;
     if (s.over) continue;
     if (id === 'gold' && prev >= 1 && !notes.some(n => n.title === 'مواجب عقب افتاد')) notes.push({ who: 'mostowfi', tone: 'good', title: 'خزانه سرپاست', text: 'درآمد ماهانه دوباره به خرج می‌رسد.', detail: `درآمد خالص: ${signedFa(econ(s).goldNet)} تومان در ماه.`, prio: 55 });
-    if (id === 'grain' && prev >= 1 && !notes.some(n => n.title === 'انبارها خالی شد')) notes.push({ who: 'anbardar', tone: 'good', title: 'غله بس است', text: 'تا شش ماه آینده غله کم نمی‌آید.', prio: 45 });
+    if (id === 'grain' && prev >= 1 && !s.flags.wasted && !notes.some(n => n.title === 'انبارها خالی شد' || n.who === 'anbardar')) notes.push({ who: 'anbardar', tone: 'good', title: 'غله بس است', text: 'تا شش ماه آینده غله کم نمی‌آید.', prio: 45 });
     if (id.startsWith('unsup_') && s.armies[id.slice(6)]) notes.push({ who: 'sardar', tone: 'good', title: 'آذوقه رسید', text: `${s.armies[id.slice(6)].name} دوباره آذوقه می‌گیرد.`, prio: 50, armyId: id.slice(6) });
   }
   if (s.over) {

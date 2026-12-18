@@ -216,13 +216,13 @@ export function initView(canvas) {
   const cam = { fx: -246, fz: 38, d: 160, gx: -246, gz: 38, gd: 160, vx: 0, vz: 0, ox: 0, oy: 0, t: 0, gt: 0, moved: true };
   const insets = { top: 0, right: 0, bottom: 0, left: 0 };
   let W = 1, H = 1, dMax = 520, renderScale = 1;
-  const pitchOf = d => (41 + 18 * sstep(D_MIN, 420, d) - 11 * cam.t) * PI / 180;      // cam.t: the lower, nearer look of the city view
+  const pitchOf = d => (41 + 18 * sstep(D_MIN, 420, d) - 14 * cam.t) * PI / 180;      // cam.t: the lower, nearer look of the city view
   const uppOf = d => (2 * d * tan(FOV * PI / 360)) / H;
   function limits() {
     const upp = uppOf(cam.gd), hx = upp * W * 0.5, hz = upp * H * 0.5 / sin(pitchOf(cam.gd));
     const mx = min(250, hx * 0.62), mz = min(90, hz * 0.5);
     cam.gx = clamp(cam.gx, -268 + mx, 272 - mx); cam.gz = clamp(cam.gz, -112 + mz, 92 - mz);
-    cam.gd = clamp(cam.gd, D_MIN, dMax);
+    cam.gd = clamp(cam.gd, cam.gt ? 18 : D_MIN, dMax);
   }
   function resize() {
     W = canvas.clientWidth || window.innerWidth || 800; H = canvas.clientHeight || window.innerHeight || 360;
@@ -298,7 +298,7 @@ export function initView(canvas) {
     const fw = max(120, W - insets.left - insets.right), fh = max(100, H - insets.top - insets.bottom), tanH = 2 * tan(FOV * PI / 360);
     return clamp(max(w * H / (fw * tanH), (h * sin(pitchOf(40)) + 2.5) * H / (fh * tanH)), D_MIN, 150);
   }
-  const cityDistance = t => max(D_MIN + 2, townDistance(t) * 0.8);
+  const cityDistance = t => max(19, townDistance(t) * 0.62);
   // When the ui opens a panel over a town the player is looking at, step back just enough to keep it whole.
   function refit() {
     if (battle.active()) return battle.frame();
@@ -326,12 +326,12 @@ export function initView(canvas) {
     if (sig === stripSig) return; stripSig = sig;
     strip.visible = ids.length > 0;
     if (!ids.length) return;
-    strip.geometry.dispose(); strip.geometry = buildStrip(B, heightAt, ids, 0.55 * roadK, rgb(PAL.goldLight));
+    strip.geometry.dispose(); strip.geometry = buildStrip(B, heightAt, ids, 0.95 * roadK + 0.25, rgb(PAL.gold));
     stripMat.color.set(colour);
   }
   function syncSelection() {
     const s = app.sel || {}, st = app.game && app.game.state;
-    let ids = [], colour = PAL.goldLight;
+    let ids = [], colour = PAL.gold;
     selRing.visible = false;
     if (st && s.type === 'city' && TOWN[s.id]) { const t = TOWN[s.id]; selRing.visible = true; selRing.position.set(t.x, 0.14, t.z); selRing.scale.setScalar(t.R * 1.19 + 1.5); selRing.userData.base = t.R * 1.19 + 1.5; }
     else if (st && s.type === 'army' && vis.armies[s.id] && !vis.armies[s.id].hidden) { const a = vis.armies[s.id]; selRing.visible = true; selRing.position.set(a.x, heightAt(a.x, a.z) + 0.14, a.z - 0.3); selRing.scale.setScalar(1.7); selRing.userData.base = 1.7; if (a.dest && a.path) ids = pathRoads(a.at, a.path); }
@@ -389,7 +389,7 @@ export function initView(canvas) {
   let dragging = false, tapOk = false, downX = 0, downY = 0, downT = 0, pinch = 0, lastMoveT = 0;
   const _g = { x: 0, z: 0 };
   function zoomAt(sx, sy, factor) {
-    const before = cam.gd; cam.gd = clamp(cam.gd * factor, D_MIN, dMax); const s = cam.gd / before;
+    const before = cam.gd; cam.gd = clamp(cam.gd * factor, min(D_MIN, before), dMax); const s = cam.gd / before;
     groundAt(sx, sy, _g);
     cam.gx = _g.x + (cam.gx - _g.x) * s; cam.gz = _g.z + (cam.gz - _g.z) * s; limits();
   }
@@ -435,7 +435,7 @@ export function initView(canvas) {
       const t = TOWN[id];
       if (insideTown(t, _g.x, _g.z, 1.0)) return id;
       project(t.x, 0, t.z, _p); const d = hypot(_p.x - sx, _p.y - sy);
-      if (_p.ok && d < 24 && d < bd) { bd = d; best = id; }
+      if (_p.ok && d < (reach && reach[id] ? 30 : 24) && d < bd) { bd = d; best = id; }
     }
     return best;
   }
@@ -534,6 +534,29 @@ export function initView(canvas) {
     }
   }
   let cvBack = null;                                  // where the camera was before the city view
+  // Choosing a destination: step back until the army's town and everything within about three months is in
+  // the free part of the screen; afterwards return, unless the player has moved the camera himself.
+  let pickBack = null;
+  function framePick() {
+    const st = app.game && app.game.state, a = st && st.armies && st.armies[app.pick.army], t0 = a && TOWN[a.at];
+    if (!t0 || !reach) return;
+    let x0 = t0.x, x1 = t0.x, z0 = t0.z, z1 = t0.z, n = 0;
+    for (const lim of [3, 99]) { if (n) break; for (const id in reach) { if (reach[id].turns > lim) continue; const t = TOWN[id]; x0 = min(x0, t.x); x1 = max(x1, t.x); z0 = min(z0, t.z); z1 = max(z1, t.z); n++; } }
+    if (!n) return;
+    if (!pickBack) pickBack = { x: cam.gx, z: cam.gz, d: cam.gd, t: cam.gt };
+    cam.gt = 0;
+    // room in pixels for the labels: 75 px at the sides, 130 above (label and the ui's own banner), 20 below
+    const fw = max(200, W - insets.left - insets.right), fh = max(140, H - insets.top - insets.bottom), tanH = 2 * tan(FOV * PI / 360), w = x1 - x0 + 16, h = z1 - z0 + 16;
+    let d = 220, upp = 0.3;
+    for (let i = 0; i < 3; i++) { upp = max(w / (fw - 150), h * sin(pitchOf(d)) / (fh - 150)); d = clamp(upp * H / tanH, 70, dMax); }
+    flyTo((x0 + x1) / 2, (z0 + z1) / 2 - 55 * uppOf(d) / sin(pitchOf(d)), d);
+    pickBack.tx = cam.gx; pickBack.tz = cam.gz; pickBack.td = cam.gd;
+  }
+  function endPickCam() {
+    const b = pickBack; pickBack = null; if (!b) return;
+    cam.gt = app.cityView ? 1 : 0;
+    if (abs(cam.gx - b.tx) + abs(cam.gz - b.tz) < 8 && abs(cam.gd - b.td) < b.td * 0.08) flyTo(b.x, b.z, b.d);
+  }
   function golden(on) { sun.color.set(on ? '#ffc98a' : PAL.sun); hemi.groundColor.set(on ? '#f0b070' : PAL.apricot); scene.fog.color.set(on ? '#f6d8a8' : PAL.haze); scene.background.set(on ? '#f6d8a8' : PAL.haze); }
 
   // ---- bus -------------------------------------------------------------------------------------------
@@ -548,7 +571,7 @@ export function initView(canvas) {
       else if (s.type === 'city') refit();
       else if (s.type === 'army' && vis.armies[s.id] && !onScreen(vis.armies[s.id].x, vis.armies[s.id].z, 30)) flyTo(vis.armies[s.id].x, vis.armies[s.id].z);
     }),
-    app.on('pick', () => { hoverCity = null; syncSelection(); }),
+    app.on('pick', () => { hoverCity = null; syncSelection(); if (app.pick) framePick(); else endPickCam(); }),
     app.on('focus', f => { if (!f) return; if (f.type === 'city') focusCity(f.id); else if (f.type === 'army' && vis.armies[f.id]) flyTo(vis.armies[f.id].x, vis.armies[f.id].z); }),
     app.on('turn:play', report => {
       if (paused) { syncAll(); setTimeout(() => app.turnPlayed(), 0); return; }
@@ -600,6 +623,7 @@ export function initView(canvas) {
     drill(time); townlife.update(dt, time);
     life.update(dt, time);
     fx.update(dt, H / (2 * tan(FOV * PI / 360)));
+    if (strip.visible) stripMat.opacity = 0.72 + 0.26 * sin(time * 3.2);
     if (reachRings.count) reachRings.material.opacity = 0.6 + 0.3 * sin(time * 2.6);
     haze.mesh.scale.y = 1 + 0.07 * sin(time * 0.45);
     if (selRing.visible) selRing.scale.setScalar(selRing.userData.base * (1 + 0.03 * sin(time * 3)));

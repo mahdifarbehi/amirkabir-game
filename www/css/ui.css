@@ -288,6 +288,10 @@
 .brow .meta .ic { width: 13px; height: 13px; color: var(--gold-d); }
 .brow .meta .mbusy { color: var(--lapis-ink); font-weight: 600; }
 .brow > .why { grid-column: 2 / -1; margin-top: 0; font-size: 11.5px; }
+.paywarn { display: flex; gap: 5px; align-items: flex-start; color: var(--warn); font-size: 11.5px; line-height: 1.45; margin: 3px 0 0; font-weight: 600; }
+.paywarn .ic { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+.brow > .paywarn { grid-column: 2 / -1; margin-top: 0; }
+.utile .ur.pay { color: var(--warn); }
 .brow > .why .ic { width: 13px; height: 13px; }
 .brow .more { grid-column: 1 / -1; border-top: 1px dashed rgba(201, 176, 131, .9); margin-top: 5px; padding-top: 4px; font-size: 12px; color: var(--ink2); line-height: 1.6; }
 .brow .more b { color: var(--ink); font-weight: 600; }
@@ -451,7 +455,7 @@
 .letter .lact { margin-top: 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .letter .lact .why { flex-basis: 100%; margin: 0; font-size: 11px; }
 .letter .more-btn, .decision .more-btn { display: inline; min-height: 0; padding: 0; font-size: 11.5px; font-weight: 700; color: var(--lapis-ink); position: relative; text-decoration: underline dotted; text-underline-offset: 3px; }
-.letter .more-btn::after, .decision .more-btn::after { content: ''; position: absolute; inset: -12px -6px; }
+.letter .more-btn::after, .decision .more-btn::after { content: ''; position: absolute; inset: -14px -8px; }
 .remedy { max-width: 100%; text-align: start; line-height: 1.35; padding-block: 3px; }
 .letter .remedy { min-height: 32px; position: relative; font-size: 12px; }
 .letter .remedy::after { content: ''; position: absolute; inset: -6px -2px; }
@@ -510,7 +514,8 @@
 .ui-month b { font-size: 34px; font-weight: 800; line-height: 1.2; }
 
 /* floating gains */
-.ui-float { position: fixed; z-index: 9; transform: translateX(-50%); font-weight: 800; font-size: 15px; pointer-events: none !important; animation: floatUp 1.8s ease forwards; text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+.ui-float { position: fixed; z-index: 9; transform: translate(-100%, -50%); font-weight: 800; font-size: 14px; pointer-events: none !important; animation: floatIn 1.8s ease forwards; text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+@keyframes floatIn { 0% { opacity: 0; transform: translate(-100%, -20%); } 15% { opacity: 1; transform: translate(-100%, -50%); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-100%, -50%); } }
 .ui-float.up { color: var(--good-l); } .ui-float.down { color: var(--bad-l); }
 @keyframes floatUp { 0% { opacity: 0; transform: translate(-50%, 6px); } 15% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, 26px); } }
 
@@ -733,3 +738,13 @@
 html.ui-busy .ui-bottom .next { pointer-events: none; }
 html.ui-picking .ui-obj { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { #ui *, #ui *::before, #ui *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* touch: every tappable thing gets at least a 44 px hit box without growing what is drawn (QA round 1) */
+#ui :is(.ui-panel .hbtn, .ui-panel .x, .link, .ghost.small, .ui-coach .x, .decision .later, .subtabs button, .suggest .mws .remedy, .ui-sheet .head .x) { position: relative; }   /* the chips are already fixed */
+#ui :is(.ui-panel .hbtn, .ui-panel .x, .link, .ghost.small, .ui-coach .x, .ui-cityback, .decision .later, .suggest .mws .remedy, .ui-decchip, .ui-battlechip, .ui-sheet .head .x)::after { content: ''; position: absolute; inset: -6px -3px; }
+#ui .subtabs button::after { content: ''; position: absolute; inset: -5px 0; }
+.ui-coach { z-index: 5; }
+.ui-bottom .next.point { animation: coachRing 1.6s ease-in-out 2; }
+.waitline { display: flex; gap: 6px; align-items: flex-start; font-size: 12.5px; color: var(--ink2); margin: 2px 0; line-height: 1.5; }
+.waitline .ic { width: 15px; height: 15px; flex: none; margin-top: 2px; color: var(--gold-d); }
+.nextline { justify-content: flex-start; color: var(--lapis-ink); font-weight: 700; }

@@ -3,7 +3,8 @@ import { app, el, esc, n, sn, sim, can, st, arr, dateFa, monthFa, cityFa, maxTur
 import { ic } from './icons.js';
 import { popover, closePop, toast } from './layers.js';
 import { sfx } from '../audio.js';
-import { suggestHtml, runAction } from './panel.js';
+import { suggestHtml, runAction, pointNext } from './panel.js';
+import { showDecision } from './turn.js';
 import { battlePending, openBattle } from './battle.js';
 
 let top, obj, bottom, ctx;
@@ -37,7 +38,7 @@ export function initHud(game, c) {
     if (t) { sfx('tap'); ctx.panel.toggleTab(t.dataset.tab); return; }
     const nx = e.target.closest('.next');
     if (nx) {
-      if (nx.getAttribute('aria-disabled') === 'true') { toast(nx.dataset.why || '', 'warn'); if (!app.busy && battlePending()) openBattle(); return; }
+      if (nx.getAttribute('aria-disabled') === 'true') { toast(nx.dataset.why || '', 'warn'); if (!app.busy && battlePending()) openBattle(); else if (!app.busy && sim('pendingDecision')) showDecision(); return; }
       ctx.endTurn();
     }
   });
@@ -159,7 +160,8 @@ export function showObjective(anchor) {
     const dis = ev.target.closest('[aria-disabled="true"]');
     if (dis) { toast(dis.dataset.why || '', 'warn'); return; }
     const d = ev.target.closest('[data-a="do"]');
-    if (d) { let x = null; try { x = JSON.parse(d.dataset.act); } catch (err) { x = null; } closePop(); runAction(x); return; }
+    if (d) { let x = null; try { x = JSON.parse(d.dataset.act); } catch (err) { x = null; } closePop(); ctx.coachEvent('suggest'); runAction(x); return; }
+    if (ev.target.closest('[data-a="point-next"]')) { closePop(); sfx('tap'); pointNext(); return; }
     const sh = ev.target.closest('[data-show]');
     if (sh) { closePop(); sfx('tap'); ctx.showCity(sh.dataset.show); return; }
     const g = ev.target.closest('[data-go]'); if (g) { closePop(); ctx.panel.openTab(g.dataset.go); }
@@ -184,8 +186,10 @@ function renderNav() {
   badge.hidden = !idle.length || app.busy; badge.textContent = faDigits(idle.length);
   const nx = bottom.querySelector('.next');
   const bt = !app.busy && !s.over && battlePending();
+  const dec = !app.busy && !s.over && !bt && sim('pendingDecision');
   const why = app.busy ? 'ماه در حال گذر است.' : s.over ? 'این بازی به پایان رسیده است.'
-    : bt ? `نخست نبرد ${bt.at ? cityFa(bt.at) : 'پیش رو'} را به پایان ببرید؛ «نقشهٔ نبرد» باز شد.` : '';
+    : bt ? `نخست نبرد ${bt.at ? cityFa(bt.at) : 'پیش رو'} را به پایان ببرید؛ «نقشهٔ نبرد» باز شد.`
+      : dec ? `نخست دربارهٔ «${dec.title || 'نامهٔ دربار'}» تصمیم بگیرید.` : '';
   if (why) { nx.setAttribute('aria-disabled', 'true'); nx.dataset.why = why; } else { nx.removeAttribute('aria-disabled'); delete nx.dataset.why; }
   const adv = arr(sim('advice'));
   const dots = {

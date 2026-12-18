@@ -66,7 +66,13 @@ export function popover(anchor, html, onClick) {
   left = Math.max(8, Math.min(W - w - 8, left));
   // below the anchor when there is room, else above; never off screen (it scrolls instead)
   let top = r.bottom + 6;
-  const h = p.offsetHeight, below = H - top - 8, above = r.top - 14;
+  // never over the bottom bar or «ماه بعد» (anchors in the top half open downwards to the bar's edge)
+  const bar = document.querySelector('.ui-bottom');
+  const br = bar ? bar.getBoundingClientRect() : null;
+  const nx = bar && bar.querySelector('.next');
+  const ft = br && br.height > 0 ? Math.min(br.top, nx ? nx.getBoundingClientRect().top : br.top) : H;
+  const floor = ft > r.bottom ? ft : H;
+  const h = p.offsetHeight, below = floor - top - 8, above = r.top - 14;
   if (h > below && above > below) { top = Math.max(8, r.top - h - 6); p.style.maxHeight = (r.top - 6 - top) + 'px'; }
   else p.style.maxHeight = below + 'px';
   p.style.left = left + 'px'; p.style.top = top + 'px'; p.style.width = w + 'px';

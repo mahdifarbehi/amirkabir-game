@@ -2,7 +2,7 @@
 import { BUILDINGS, UNITS, KHANS, cityById, roadById, roadsOf, otherEnd } from './data.js';
 import {
   maxLevel, govEnemyCity, findPath, etaTurns, buildCost, unitCost, roadWorkCost, bazaarOut, farmAvg, GRANARY_CAP,
-  REFORMS, DIFF, armiesAt, enemyArmiesAt, men, power, sumPower, khanSeatPower, TERMS_AT, wallMult, oddsOf, supplyAt, govArmies,
+  REFORMS, DIFF, econ, armiesAt, enemyArmiesAt, men, power, sumPower, khanSeatPower, TERMS_AT, wallMult, oddsOf, supplyAt, govArmies,
 } from './rules.js';
 import { cname, faNum, goldFa, bfa, ufa, khanFa, monthsFa, ODDS_FA, menFa } from './text.js';
 import { newArmy } from './state.js';
@@ -11,7 +11,7 @@ import { decide, decisionCan } from './events.js';
 import { battleCan, battleAct, engaged, sallyOf } from './battle.js';
 
 const no = reason => ({ ok: false, reason });
-const short = (s, cost) => no(`خزانه ${faNum(cost - s.gold)} تومان کم دارد (${goldFa(cost)} لازم است).`);
+const short = (s, cost) => ({ ...no(`خزانه ${faNum(cost - s.gold)} تومان کم دارد (${goldFa(cost)} لازم است).`), gold: cost - s.gold });
 
 export function buildEffect(id, b, lvl) {     // text for going from lvl to lvl+1
   switch (b) {
@@ -222,6 +222,12 @@ export function can(s, a) {
   const out = { ok: true };
   if (r.cost) out.cost = r.cost;
   if (r.info) out.info = r.info;
+  // a spend that leaves less than next month's pay: allowed, but said plainly (the advisor never suggests one)
+  const spend = (r.cost && r.cost.gold) || 0;
+  if (spend > 0 && !s.over) {
+    const left = s.gold - spend + econ(s).goldNet;
+    if (left < 0) { out.payShort = Math.ceil(-left); out.info = `${out.info ? out.info.replace(/[.؛]?$/, '.') + ' ' : ''}پس از این خرج، مواجب ماه بعد ${faNum(out.payShort)} تومان کم می‌آید.`; }
+  }
   return out;
 }
 

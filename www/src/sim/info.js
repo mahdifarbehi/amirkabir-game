@@ -157,11 +157,12 @@ export function forecast(s, armyId, cityId) {
     const sally = sallyOf(s, target, [a, ...already], 'arrive') || sallyOf(s, target, [a, ...already], 'month');
     if (sally) {
       const sp = sumPower(s, sally.who), so = sumPower(s, [a, ...already], { supplied: sup.ok }), so2 = oddsOf(so / Math.max(1, sp));
-      const who = sally.why === 'horse' ? 'سواران سالار' : `پادگان ${cname(target)}`;
+      const who = sally.why === 'horse' ? 'سواران سالار' : sally.ride ? `پادگان ${cname(target)} و سواران سالار از ${cname(sally.ride.at)}` : `پادگان ${cname(target)}`;
       sallyInfo = { why: sally.why, odds: so2, oddsFa: ODDS_FA[so2], men: sally.who.reduce((t, x) => t + men(x), 0) };
       notes.push(`پادگان بیرون می‌زند: ${who} با ${menFa(sallyInfo.men)} ${sally.why === 'reckoning' || sally.why === 'first' ? 'در آغاز محاصره' : 'در ماه نخست محاصره'} می‌جنگد؛ بخت ما ${ODDS_FA[so2]}.${sally.why === 'strong' ? ' سپاه بزرگ‌تری لازم است.' : ''}`);
       if (sally.why === 'horse') notes.push('در برابر سواره، سنگر گرفتن کارساز است.');
     }
+    if (target === 'mashhad' && d.ai !== 'none' && !s.flags.mashhadRide && fieldArmy(s)) notes.push('سالار در ماه دوم محاصره با سوارانش به اردوی ما می‌تازد: نبردی در میدان.');
     if (st.owner === 'khan') notes.push(`${khanFa(st.khan)} با سالار است؛ می‌شود به جای جنگ پیشکش داد، اگر سپاهی به قدر کافی نزدیکش باشد.`);
     const res = { kind: 'siege', odds, oddsFa: ODDS_FA[odds], ours: Math.round(ours), theirs: Math.round(theirs), walls: +walls.toFixed(2), ...base, notes };
     if (sallyInfo) res.sally = sallyInfo;

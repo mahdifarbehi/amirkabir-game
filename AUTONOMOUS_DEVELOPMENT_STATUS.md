@@ -1,53 +1,52 @@
 # Autonomous development status
 
-Window: 2026-12-18 17:13 UTC to 21:00 UTC (weekly usage reset). Lead: Fable (this session).
+Updated: 2026-12-18 19:36 UTC. Session started 17:13 UTC. Weekly allowance resets 21:00 UTC: freeze at 20:15, final build and report by 20:45.
 
-## Current milestone
-M1: first end-to-end playable campaign (all teams building in parallel). Started 17:25 UTC.
+## Milestone
+Complete Khorasan campaign, playable start to finish on a phone-sized screen: **reached** (a touch-only playthrough won in month 25, see `docs/qa/report-1.md`). Now: fixing the QA and design-review findings, then freeze.
 
-## Decisions (see docs/DESIGN.md for the full design and contract)
-- New game from scratch in `www/` (static ES modules, Three.js 0.187 vendored, no bundler), not a
-  continuation of the Codex single-city prototype. Owner (mid-run): study Codex's work, do not let it bias
-  the design, not even Tehran's look. Handoff unpacked read-only at `../amir-kabir-handoff/`.
-- Campaign: 13 towns Tehran -> Mashhad, 16 roads, monthly turns, 36-month clock, four buildings + roads,
-  three troop types, supply by granaries and roads, sieges won by assault / starvation / support, khans,
-  reforms, state-triggered decisions, three endings.
-- Art direction: "a Persian miniature that came alive; the government is run on paper" (DESIGN.md §6).
-- Everything is built and tested in the lab box `amir-kabir` on lab-01 through `tools/box.sh`.
-  Nothing is installed or run on claude-dev. Nothing outside `personal/` is changed.
-- claude-code-game-studios: reviewed (MIT), role briefs and checklists adopted in `docs/studio.md`;
-  its hooks and agents are NOT installed (they need human approvals and write into `.claude/`).
+## Completed
+- Discovery: owner's handoff and ChatGPT/Codex material digested (`docs/owner-intent.md`), history notes (`docs/history.md`), framework review (`docs/studio.md`).
+- Design and contracts: `docs/DESIGN.md` (rules, API, art direction designed fresh, playable battles).
+- Rules (`www/src/sim/`): 13 towns, 16 roads, 4 buildings x 3 levels, caravanserai roads, 3 troop types, supply, sieges, playable battles, 3 khans, Shah's trust, 5 reforms, 8 decisions, objectives and advisors, 3 difficulties, 3 endings, prosperity score, peace free-play, almanac.
+- Map (`www/src/view/`): low-poly Three.js theatre from Tehran to Mashhad, towns that grow with their buildings, armies on roads, sieges, battle staging, veiled enemy towns, quality levels.
+- Interface (`www/src/ui/`): Persian RTL, top bar, bottom nav, context panel, objective chip, letters with one-tap remedies, battle sheet, decisions, menus, onboarding coach, almanac, end screens, synthesised sound, autosave.
+- Release: esbuild bundle (`tools/dist.sh`), Gradle-free APK build (`tools/apk/build-apk.sh`), debug-signed APK.
+- Reviews: design review 1 (`docs/design-review-1.md`), QA playtest 1 (`docs/qa/report-1.md`).
 
-## Teams (background agents of this session)
-| Team | Files | State |
-|---|---|---|
-| SIM | `www/src/sim/*`, `tests/sim.test.mjs`, `tests/bots.mjs`, `docs/BALANCE.md` | v1 done 18:05 (17/17 tests); round 2 running: guidance fix, playable battles (DESIGN.md §8), shorter texts, prosperity, peace mode |
-| MAP | `www/src/view/index.js`, `www/src/view/map/*` | running |
-| CITY | (cut 18:22: the map's zoomed-in town is the city view; code kept in git history at the checkpoint before the cut) | stopped |
-| UI | `www/src/ui/*`, `www/css/ui.css`, `www/src/audio.js`, `tests/e2e/ui-flow.mjs` | running |
-| RELEASE | `tools/apk/*`, `docs/BUILD.md` | done: signed debug APK builds in the box (Gradle-free); not run on any device |
-| History | `docs/history.md` | done (Wikipedia-level sourcing; flags what is unverified) |
-| Framework review | `docs/studio.md` | done |
+## Decisions (consequential)
+- Web stack in an Android WebView (static ES modules + Three.js), not a native engine: fastest path to a complete game in four hours, and the owner's prototype was already web.
+- Art direction designed fresh ("a Persian miniature that came alive"), not ported from the Codex prototype, per the owner's instruction.
+- 13 towns on the road east rather than five, so marching and supply mean something; the five discussed cities are all there.
+- The separate city close-up scene was cut at 18:22 (it looked like a different game from the map); "enter the town" now flies the map camera in close.
+- Battles are played in up to three rounds of one order each, not auto-resolved, per the owner's clarification.
+- Score rewards prosperity over speed (design review 1).
+- Nothing pushed, published or sent anywhere. Everything stays in `personal/`.
 
-## Latest verified working commit
-see `git log` (boots and renders; a full campaign through the UI is not yet verified)
+## Latest verified commit
+See `git log -1`. Last full verification at 19:16 UTC on `4a52764`: sim tests 26/26, `ui-flow` and `battle-flow` both pass with zero console/page/HTTP errors.
 
 ## Test status
-- 18:05 `node tests/sim.test.mjs`: 17 passed, 0 failed (lab box).
-- 18:19 integrated page boots at 1280x720 and 800x360 (headless Chromium, software GL): map, HUD, city panel render; no page errors.
+- `tests/sim.test.mjs`: 26 passed, 0 failed (19:22, after sim round 3).
+- `tests/e2e/ui-flow.mjs`, `tests/e2e/battle-flow.mjs`: pass (19:16; to be re-run on the final tree).
+- `tests/qa/play.mjs`: full campaign by touch at 800x360, won in month 25, 0 errors (run 19:15-19:31, before the last sim/UI/map rounds).
+- Not done: any run on a real phone or emulator; any phone performance measurement.
 
 ## Known issues
-- No real Android device or emulator: phone performance cannot be measured here.
+See `docs/qa/report-1.md` (S2 list) and `docs/FINAL-REPORT.md`.
 
-## How to resume
-1. Read `docs/DESIGN.md`. 2. `tools/box.sh run 'node tests/sim.test.mjs'`.
-3. `tools/box.sh run 'node tools/shot.mjs out/s "g|800x360touch|index.html?new=normal&seed=7||1500"'`, then
-   `tools/box.sh pull out/s out` and look at `out/s/g.png`. 4. Continue with "Next" below.
+## Active delegated work (19:36)
+- Rules agent: suggestions never empty, no risky spend suggested, battle count, text clean-up.
+- Map agent: destination picking zooms out with labels, adaptive quality, building-level differences.
+- Interface agent: coach follows the objective, waiting lines, portrait chip overlap, 44 px touch targets.
 
-## Owner messages during the run
-- Design fresh; Codex's work is evidence, not a template (not even Tehran's look).
-- Complete end-to-end campaign with playable battles, regional map, movement, logistics, conclusion.
-- Everything in the lab box; only the project folder on this server; nothing outside `personal/`.
+## Next actions
+1. Collect the three reports (hard stop 20:05), run all tests and a walk-through on the integrated tree.
+2. Screenshots for the report, rebuild bundle and APK, pull to `dist/`.
+3. Final report, final commit.
 
-## Next
-- Integrate the five teams, play a full campaign through the real UI, fix what blocks it, commit M1.
+## Resume instructions
+- Read `docs/DESIGN.md` first, then this file, then `docs/FINAL-REPORT.md`.
+- All execution goes through `tools/box.sh` (lab box `amir-kabir` on lab-01; ends 2027-01-17). Never build or test on claude-dev.
+- `tools/box.sh run 'node tests/sim.test.mjs && node tests/e2e/ui-flow.mjs && node tests/e2e/battle-flow.mjs'` must pass before any commit that claims "verified".
+- Do not push. Do not touch `../amir-kabir-handoff/` (the owner's original, read-only).

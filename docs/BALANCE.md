@@ -13,7 +13,7 @@ it stands in `www/src/sim/`, 19:05-19:21 UTC: `node tests/sim.test.mjs` (26 pass
   at his seat or next to it at least as strong as his horse (a wavering khan: 0.8 of it). `can()`, `cityInfo` and the
   khan panel state the exact shortfall.
 - Money first: court costs 460 / 500 / 500, so the starting army (2,500 foot, 400 horse, 2 guns) runs about −43 a
-  month on «متعادل» (−3 on «آرام»); doing nothing now drains the treasury (bot e: dismissed on normal and hard). The
+  month on «متعادل» (−3 on «آرام»); doing nothing drains the treasury (see the e rows and round 3b for what that ends in now). The
   treasury step needs +200 a month: the budget reform alone gives +107, so it takes the reform and a bazaar.
 - Battles: hold loses less (×0.7, was ×0.5) but no longer beats push (0.95); it beats only flank. Hold against hold
   is a stand-off (0.5% losses) and the attacker's morale drops 6. Flank beats push 1.4. Guns: infantry 0.5, each gun
@@ -54,6 +54,29 @@ it stands in `www/src/sim/`, 19:05-19:21 UTC: `node tests/sim.test.mjs` (26 pass
   seed 7 has 809 in month 12. The careless bot d: 95% on «متعادل», 25 months, gold 557 in month 18.
 - «دشوار» moved anyway through the shared changes (stores, build time, reserve): f 90%, g 100%, d 65%.
 
+## QA fixes (19:34-19:45 UTC)
+- `objective().suggest` is never empty: a main-step action the treasury cannot carry yet is listed with `action: null,
+  wait: true` and the exact gap («...: ۷۶ تومان کم است؛ ماه بعد می‌شود»); a march already under way is listed the same way
+  («... در راه شاهرود است؛ ۱ ماه دیگر می‌رسد»), never offered again; if nothing at all fits, one item «این ماه کاری
+  نیست؛ ماه بعد را بزنید». Tappable items come first, so `suggest[0]` is tappable whenever anything is.
+- `can()` for a spend that would leave next month's pay short returns `ok: true`, `payShort: n` and says so in `info`
+  («پس از این خرج، مواجب ماه بعد n تومان کم می‌آید»); the objective and the advice never offer such a spend.
+- Player text: no Latin letters anywhere (the «(history.md، S…)» notes are gone from the decisions' sources; a test walks
+  two campaigns and checks every objective, advice, report, city note, decision and epilogue string); the month's minor
+  line no longer repeats «این ماه»; «غله بس است» is not sent in a month with grain wasted or another storekeeper letter.
+- Battles in an advice-led campaign (bt column, median): «متعادل» 2 (f, g and d), «آرام» 1. Seed 7 on «متعادل»: Salar's
+  horse rides to break the siege of Sabzevar (field battle, month 11) and Mashhad's garrison comes out (month 16). The
+  first Khorasan town's own sally is skipped when it would be hopeless (the advised army is about 5,000 against 1,500);
+  then Salar's horse joins it if it stands next door. Three battles on «متعادل» is not reached.
+
+## Last round (19:41 UTC)
+- At Mashhad on «متعادل» and «دشوار», Salar rides out once with his horse in the second month of the siege (field
+  battle; announced by the sardar a month ahead, and in the forecast). «آرام» keeps only the garrison's sally.
+- Recruits stop (and the army step offers the granary, «انبار تا بهار نمی‌کشد») when the forecast's leanest month would
+  hold less than one month of rations. Seed-7 walk: grain 484 on the first of Farvardin (was 0).
+- Follower f: «آرام» 100%, 19 months, 1 battle; «متعادل» 100%, 21 (21-24), 3 battles; «دشوار» 100%, 36, 3 battles.
+  Careless d: 100% / 100% (27 months) / 60%. The table below is from before this round.
+
 ## Bot table (20 seeds)
 Columns: win% / median months to victory / range among wins / median lowest trust / median battles lost/won /
 bt f/w = median playable battles fought/won / hun/pay = campaigns (of 20) with hunger / missed pay / prosp = median
@@ -70,9 +93,9 @@ b   hard    0     -      ---     16    4/1      5/1     0/2     -     6       0.
 c   easy    100   12     12-13   66    0/1      1/1     20/0    24    0       4.2     159     terms 20
 c   normal  100   23     23-23   66    0/3      3/3     20/0    26    0       2.7     57      terms 20
 c   hard    0     -      ---     24    3/3      8/3     20/0    -     2       1.6     83       | lost: timeout 16, dismissed 4
-d   easy    100   23     18-34   68    0/1      1/1     5/0     48    1       1.9     577     terms 20
-d   normal  95    25     22-34   63    0/2      2/2     6/0     49    1       1.8     557     terms 17, inside 2 | lost: timeout 1
-d   hard    65    35     25-39   39    4/3      4/3     0/0     50    1       1.5     521     terms 11, inside 2 | lost: timeout 7
+d   easy    100   23     18-29   68    0/1      1/1     5/0     49    1       2.0     577     terms 20
+d   normal  100   25     22-32   63    0/2      2/2     6/0     49    1       1.8     605     terms 18, inside 2
+d   hard    80    33     30-39   41    3/2      3/2     0/0     48    1       1.5     385     terms 13, inside 3 | lost: timeout 4
 e   easy    0     -      ---     70    0/0      0/0     0/0     -     48      0.0     1849     | lost: timeout 20
 e   normal  0     -      ---     43    0/0      0/0     0/0     -     36      0.0     769      | lost: timeout 20
 e   hard    0     -      ---     0     0/0      0/0     0/20    -     33      0.0     279      | lost: dismissed 20
@@ -130,5 +153,6 @@ Before: 18 months, the army step was 4 one-tap months, and five decisions fell i
 - f on «دشوار» goes hungry in 3 of 20 campaigns (never on «آرام» or «متعادل», which the sim test checks).
 - Scripted economy players (a, c) go hungry in every campaign; they recruit through winter on a fixed plan and do not
   read the warnings. b (rush) no longer wins on «متعادل»: its small army cannot meet the terms ratio.
-- e (does nothing) is now dismissed on «متعادل» and «دشوار» (the treasury runs dry and pay is missed) rather than
-  timing out. Intended.
+- e (does nothing), measured on the final tree: «آرام» and «متعادل» end by the deadline («مهلت به سر رسید», month 48 /
+  36; with 1,500 starting gold the treasury lasts: 769 left at month 18 on «متعادل»); «دشوار» ends in dismissal (missed pay
+  in all 20 campaigns). QA's dismissal at month 36 was on a round-3 tree (start gold 750).

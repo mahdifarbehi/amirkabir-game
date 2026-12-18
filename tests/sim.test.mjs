@@ -552,7 +552,7 @@ test('finished works and recruits are one low-key line a month', () => {
   const rep = g.endTurn();
   const minor = rep.reports.filter(r => r.minor);
   assert.equal(minor.length, 1);
-  assert.ok(minor[0].text.startsWith('این ماه:') && minor[0].text.includes('تهران') && minor[0].text.includes('سمنان'), minor[0].text);
+  assert.ok(!minor[0].text.startsWith('این ماه') && minor[0].text.includes('تهران') && minor[0].text.includes('سمنان'), minor[0].text);
   checkItem(minor[0], 'minor');
 });
 
@@ -663,6 +663,29 @@ test('battles: order guards (no horse on walls, no guns without guns) and auto f
   const rb = e.pendingBattle();
   assert.ok(rb && rb.kind === 'sortie' && rb.at === 'mashhad', 'reckoning at Mashhad');
   assert.ok(e.do({ t: 'battle', order: 'auto' }).done);
+});
+
+test('player text: never Latin letters (no file names or source flags), never an empty objective list', () => {
+  const LATIN = /[A-Za-z]/;
+  const seen = [];
+  const look = (t, where) => { if (typeof t === 'string' && LATIN.test(t)) seen.push(`${where}: ${t}`); };
+  for (const diff of ['easy', 'normal']) {
+    const g = createGame({ seed: 5, difficulty: diff });
+    for (let k = 0; k < 40 && !g.state.over; k++) {
+      const o = g.objective();
+      assert.ok(o.suggest.length > 0, `${diff} month ${g.state.turn}: empty objective list`);
+      [o.title, o.why, ...(o.blockers || []), ...o.suggest.map(x => x.label)].forEach(t => look(t, 'objective'));
+      for (const a of g.advice()) [a.title, a.text, a.detail].forEach(t => look(t, 'advice'));
+      for (const c of ['tehran', 'shahrud', 'sabzevar', 'mashhad']) { const ci = g.cityInfo(c); (ci.notes || []).forEach(t => look(t, 'city')); }
+      const d = g.pendingDecision();
+      if (d) { [d.title, d.text, d.detail, d.source, ...d.options.flatMap(x => [x.label, ...(x.effects || [])])].forEach(t => look(t, 'decision')); }
+      followObjective(g);
+      const r = g.endTurn();
+      for (const x of r.reports || []) [x.title, x.text, x.detail].forEach(t => look(t, 'report'));
+    }
+    if (g.state.over) (g.state.over.epilogue || []).forEach(t => look(t, 'epilogue'));
+  }
+  assert.deepEqual(seen.slice(0, 5), []);
 });
 
 test('battles: deterministic, and reading the scout beats plain auto', () => {

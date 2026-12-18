@@ -30,7 +30,7 @@ export function initUI(r) {
   initTurn(game, ctx);
   initBattle(game, ctx);
   initScreens(root, ctx);
-  initCoach(root, ctx);
+  initCoach(game, ctx);              // in the game layer, under the decision and battle chips
   onLayersChange(() => coachSchedule());
 
   pickbar = el('div', 'ui-pickbar bar');
@@ -121,10 +121,11 @@ function endTurn() {
 }
 function pickBar(on, army) {
   document.documentElement.classList.toggle('ui-picking', !!on);
-  if (!on) { pickbar.hidden = true; removeLayer('pick'); return; }
+  if (!on) { pickbar.hidden = true; removeLayer('pick'); layout(); coachSchedule(); return; }
   pickbar.innerHTML = `${ic('move')}<span>مقصد ${esc((army && army.name) || 'سپاه')} را روی نقشه لمس کنید</span><button type="button" class="ghost small">${ic('close')}<span>انصراف</span></button>`;
   pickbar.hidden = false;
   pushLayer('pick', () => app.endPick());
+  layout(); coachSchedule();
 }
 function deltaFloat(d) {
   const { top } = hudEls();
@@ -133,7 +134,8 @@ function deltaFloat(d) {
     const anchor = top.querySelector(`[data-k="${k}"]`); if (!anchor) continue;
     const r = anchor.getBoundingClientRect();
     const f = el('div', 'ui-float ' + (v > 0 ? 'up' : 'down'), `<span dir="ltr">${v > 0 ? '+' : '−'}${n(Math.abs(v))}</span>`);
-    f.style.left = (r.left + r.width / 2) + 'px'; f.style.top = (r.bottom + 2) + 'px';
+    // inside the top bar, just beside its value; it fades in place and never drifts over the letters
+    f.style.left = (r.left - 6) + 'px'; f.style.top = (r.top + r.height / 2) + 'px';
     game.append(f);
     setTimeout(() => f.remove(), 1800);
   }
@@ -156,6 +158,8 @@ function layout() {
   } else {
     const { top, bottom } = hudEls();
     ins.top = Math.round(top.getBoundingClientRect().bottom);
+    // in pick mode the banner under the top bar covers the map too: the view keeps town labels clear of it
+    if (pickbar && !pickbar.hidden) ins.top = Math.max(ins.top, Math.round(pickbar.getBoundingClientRect().bottom));
     ins.bottom = Math.round(H - bottom.getBoundingClientRect().top);
     const P = !battleEl().hidden ? battleEl() : panel.el();
     if (!P.hidden) {

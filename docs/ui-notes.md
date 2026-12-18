@@ -21,6 +21,8 @@ Code: `www/src/ui/*.js`, `www/css/ui.css`, `www/src/audio.js`. Tests (lab box on
 - Cost and forecast are shown before any commit: costs on rows and tiles, the forecast sheet before a move, a seal confirm before a reform.
 - One-tap remedies: any advice, report or objective suggestion with an `action` gets a seal that does it (`panel.runAction`).
 - Android back (`backbutton`) and Escape close the top layer; with nothing open, a confirm offers the menu.
+- Touch: every tappable thing has a hit box of at least 44 px; small drawn controls (tiny seals, «بیشتر بخوانید», header buttons, tabs, X) get it from a transparent `::after`, so nothing grows on screen.
+- Gold and grain changes at month end fade in beside their value inside the top bar. Popovers stop above the bottom bar and «ماه بعد».
 
 ## Flow at month end
 banner (≥1.4 s, input locked) → letters (minor lines grouped small; only-minor months just toast) → battles one by one («نقشهٔ نبرد») → decision → end screen. Never two of these on screen at once: a battle never opens over the letters, months ended faster than they can be shown keep only their record (court «گزارش‌ها»), and a refused `endTurn` (battle pending) shows no month. A battle can be put aside (chip); «ماه بعد» stays disabled with the reason until it is fought.
@@ -33,7 +35,10 @@ Right side, 46% of the width (bottom sheet in portrait). At 800x360 everything t
 Text addressed to the Amir is polite plural («بزنید»، «برگزینید»). Buttons that are the Amir's own words keep the short command or first person («بساز»، «فرمان بده»، «خواندم»، «این را برمی‌گزینم»).
 
 ## Coach
-Five steps (Tehran, bazaar, recruit, next month, move an army) plus an inline hint inside the first letters. Bubble 240 px, ≤ 2 lines of 12.5 px, with an arrow: for a bottom-bar control it hugs the bar right above it (a corner), for a panel control it sits beside the panel at the control's height; never over the bars, «ماه بعد» or its target; × skips a step; the whole coach is switched off in تنظیمات. Progress in `localStorage['amirkabir.coach.v1']`.
+Six steps: Tehran; open «هدف کنونی» and take its first suggestion; where the buildings are («هر ساختمان بها و سودش را پیش از فرمان نشان می‌دهد»); where recruiting is; «ماه بعد»; moving an army. The coach never names a purchase: what to do comes from the objective. Bubble 240 px, ≤ 2 lines of 12.5 px, with an arrow: for a bottom-bar control it hugs the bar right above it, for a panel control it sits beside the panel; it never covers the bars, «ماه بعد», its target or the decision, battle and «بازگشت» chips (they also sit above it). × skips a step; the whole coach is switched off in تنظیمات. Progress in `localStorage['amirkabir.coach.v2']`.
+
+## Before a purchase
+A spend the sim allows but that leaves next month's pay short (`can().payShort`) shows «پس از این خرج، مواجب ماه بعد N تومان کم می‌آید» in the warn colour on the building row, recruit tile, road, khan gift, reform and remedy button, before the tap. A pending decision, like a battle, keeps «ماه بعد» disabled with the reason; tapping it reopens the decision. Objective suggestions without an action are hourglass lines; when nothing can be done now, the popover says «ماه بعد» and points at the gold button.
 
 ## Sound
 All WebAudio, synthesized in a Shur-like mode on D; unlocked on the first touch; respects the sound and music settings. Battle: drum on opening, a clash per round, a rising phrase for victory, a quiet falling one for a setback.

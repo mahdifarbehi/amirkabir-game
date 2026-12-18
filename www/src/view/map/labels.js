@@ -80,7 +80,7 @@ export function createLabels(beforeEl) {
     // o: { name, owner, tier, x, y, z, marks:{build,siege,hungry}, sel, dim, reach, turns }
     city(id, o) {
       const it = item('c:' + id, 'city', id, 'city');
-      it.wx = o.x; it.wy = o.y; it.wz = o.z; it.az = o.z2; it.alt = o.z2 !== undefined; it.prio = (o.sel ? 100 : 0) + (o.reach ? 20 : 0) + 30 + o.tier * 10;
+      it.wx = o.x; it.wy = o.y; it.wz = o.z; it.az = o.z2; it.alt = o.z2 !== undefined; it.prio = (o.sel ? 100 : 0) + (o.reach ? 200 : 0) + 30 + o.tier * 10; it.force = !!o.reach;
       const m = o.marks || {};
       const sig = [o.name, o.owner, o.tier, m.build ? 1 : 0, m.siege ? 1 : 0, m.hungry ? 1 : 0, o.sel ? 1 : 0, o.dim ? 1 : 0, o.reach ? 1 : 0, o.turns || 0].join('|');
       setHtml(it, sig, (BAN[o.owner] || BAN.rebel) + '<span>' + o.name + '</span>' + (o.turns ? '<span class="tn">' + faNum(o.turns) + ' ماه</span>' : '') +
@@ -126,7 +126,7 @@ export function createLabels(beforeEl) {
             x0 = P.x - it.w / 2; y0 = P.y + 2; y1 = y0 + it.h; x1 = x0 + it.w; hit = false;
             for (let j = 0; j < placed; j++) { const o = R[j]; if (x0 < o.x1 + 3 && x1 > o.x0 - 3 && y0 < o.y1 + 2 && y1 > o.y0 - 2) { hit = true; break; } }
           }
-          if (hit) show = false;
+          if (hit && !it.force) show = false;               // a town the army can reach always keeps its label
         }
         if (show) {
           it.x0 = x0; it.y0 = y0; it.x1 = x1; it.y1 = y1;
@@ -143,7 +143,7 @@ export function createLabels(beforeEl) {
       for (const type of ['site', 'city', 'army']) {
         for (const it of items) {
           if (!it.shown || it.type !== type) continue;
-          const cx = (it.x0 + it.x1) / 2, cy = (it.y0 + it.y1) / 2, hw = Math.max(20, (it.x1 - it.x0) / 2 + 3), hh = Math.max(20, (it.y1 - it.y0) / 2 + 3);
+          const m = it.force ? 24 : 20, cx = (it.x0 + it.x1) / 2, cy = (it.y0 + it.y1) / 2, hw = Math.max(m, (it.x1 - it.x0) / 2 + 3), hh = Math.max(m, (it.y1 - it.y0) / 2 + 3);
           if (Math.abs(x - cx) <= hw && Math.abs(y - cy) <= hh) { const d = Math.hypot(x - cx, y - cy); if (d < bd) { bd = d; best = it; } }
         }
         if (best) return best;
